@@ -1,0 +1,11 @@
+# Copie ce fichier sous le nom « cruxplan.conf », puis remplis les trois lignes COACH.
+# Elles ne servent qu'à créer le compte coach au premier démarrage.
+COACH_NAME="Prénom Nom"
+COACH_EMAIL="coach@example.com"
+# 10 caractères minimum. À changer ensuite dans l'appli, « Mon compte ».
+COACH_PASSWORD=""
+
+# Le serveur n'écoute que le NAS lui-même : le proxy inversé de DSM lui transmet les connexions HTTPS.
+HOST=127.0.0.1
+PORT=8080
+TZ=Europe/Paris

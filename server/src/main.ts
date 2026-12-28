@@ -16,7 +16,7 @@ const db = new Db(join(DATA, 'cruxplan.sqlite'))
 if (!db.get("SELECT 1 AS x FROM users WHERE role = 'coach'")) {
   const { COACH_NAME = 'Coach', COACH_EMAIL, COACH_PASSWORD } = process.env
   if (!COACH_EMAIL || !COACH_PASSWORD || COACH_PASSWORD.length < 10) {
-    console.error('Premier démarrage : renseigne COACH_EMAIL et COACH_PASSWORD (10 caractères minimum) dans le fichier .env.')
+    console.error('Premier démarrage : renseigne COACH_EMAIL et COACH_PASSWORD (10 caractères minimum) dans la configuration.')
     process.exit(1)
   }
   db.run("INSERT INTO users (role, name, email, password) VALUES ('coach', ?, ?, ?)", COACH_NAME, COACH_EMAIL, await hashPassword(COACH_PASSWORD))
@@ -42,5 +42,5 @@ const daily = () => {
 daily()
 setInterval(daily, 3_600_000).unref()
 
-await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8080) })
+await app.listen({ host: process.env.HOST ?? '0.0.0.0', port: Number(process.env.PORT ?? 8080) })
 for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => void app.close().then(() => { db.raw.close(); process.exit(0) }))

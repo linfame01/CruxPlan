@@ -32,7 +32,7 @@ const parse = <T extends z.ZodType>(schema: T, data: unknown): z.output<T> => {
 
 export function buildApp(db: Db, opts: { logger?: boolean } = {}) {
   // Un seul relais de confiance : le proxy inverse du NAS. Au-delà, l'adresse annoncée pourrait être falsifiée.
-  const app = Fastify({ logger: opts.logger ?? false, trustProxy: (_addr, hop) => hop < 1, bodyLimit: 2 * 1024 * 1024 })
+  const app = Fastify({ logger: opts.logger ?? false, disableRequestLogging: true, trustProxy: (_addr, hop) => hop < 1, bodyLimit: 2 * 1024 * 1024 })
   app.register(cors, { origin: APP_ORIGINS, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] })
   app.register(multipart, { limits: { fileSize: 15 * 1024 * 1024, files: 1 } })
   app.register(rateLimit, { global: true, max: 600, timeWindow: '1 minute' })
