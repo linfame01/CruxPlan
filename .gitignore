@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+data/
+*.keystore
+*.jks
+*.xlsx
+*.docx
+*.sqlite*
+.DS_Store

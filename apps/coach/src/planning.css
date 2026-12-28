@@ -1,0 +1,28 @@
+.week { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.day { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 10px 10px; display: grid; gap: 8px; align-content: start; grid-template-columns: minmax(0, 1fr); }
+.day.today { border-color: var(--accent); }
+.day.over, .workout.over { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.day header { display: grid; gap: 4px; justify-items: start; }
+.day header > .row { width: 100%; flex-wrap: nowrap; }
+.workout { background: var(--sunken); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px 10px; display: grid; gap: 4px; justify-items: start; }
+.workout > .row { width: 100%; gap: 2px; }
+.workout a { color: inherit; }
+.workout ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; width: 100%; }
+.workout li { padding: 6px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; cursor: grab; touch-action: manipulation; user-select: none; }
+.workout li .swatch { margin-right: 6px; }
+.grip { width: 32px; height: 44px; margin-left: -6px; border: 0; background: none; color: var(--muted); cursor: grab; display: grid; place-content: center; flex: none; touch-action: none; }
+.month { display: grid; gap: 6px; }
+.month-head, .month-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.month-head { text-align: center; color: var(--muted); font-size: .8rem; }
+.month-week { padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); text-align: left; }
+.month-week:hover { border-color: var(--accent); }
+.month-label { grid-column: 1 / -1; }
+.month-day { display: grid; gap: 3px; align-content: start; min-height: 58px; padding: 4px; border-radius: 6px; background: var(--sunken); overflow: hidden; }
+.month-day.off { opacity: .45; }
+.month-day .badge { display: block; overflow: hidden; text-overflow: ellipsis; padding: 1px 4px; font-size: .72rem; }
+@media (min-width: 1180px) {
+  .week { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+  .page:has(.week) { max-width: none; padding-inline: 16px; }
+  .day { min-height: 320px; padding: 4px 6px 8px; }
+  .workout a { font-size: .92rem; }
+}

@@ -1,0 +1,14 @@
+services:
+  cruxplan:
+    build: .
+    image: cruxplan
+    container_name: cruxplan
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      COACH_NAME: ${COACH_NAME:-Coach}
+      COACH_EMAIL: ${COACH_EMAIL:?à renseigner dans .env}
+      COACH_PASSWORD: ${COACH_PASSWORD:?à renseigner dans .env}
+    volumes:
+      - ./data:/data

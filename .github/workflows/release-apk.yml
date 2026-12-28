@@ -1,0 +1,90 @@
+name: Publier les APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Numéro de version, par exemple 1.2.0 (vide = date du jour)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency: release-apk
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      VITE_API_URL: https://cruxplan.laurouf.com
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Choisir la version
+        env:
+          INPUT: ${{ inputs.version }}
+        run: |
+          VERSION="${INPUT:-$(date +%Y.%m.%d)-$GITHUB_RUN_NUMBER}"
+          [[ "$VERSION" =~ ^[0-9A-Za-z.-]+$ ]] || { echo "::error::Version invalide : $VERSION"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Préparer la clé de signature
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          FILE="$RUNNER_TEMP/cruxplan.jks"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$FILE"
+            PASSWORD="$SECRET_PASSWORD"
+          else
+            echo "::warning::Aucune clé enregistrée : signature avec une clé provisoire. Il faudra désinstaller l'appli avant d'installer la version suivante."
+            PASSWORD="$(openssl rand -hex 16)"
+            echo "::add-mask::$PASSWORD"
+            keytool -genkeypair -keystore "$FILE" -storepass "$PASSWORD" -alias cruxplan -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=CruxPlan"
+            echo "TEMPORARY_KEY=1" >> "$GITHUB_ENV"
+          fi
+          {
+            echo "KEYSTORE_FILE=$FILE"
+            echo "KEYSTORE_PASSWORD=$PASSWORD"
+            echo "KEY_ALIAS=cruxplan"
+          } >> "$GITHUB_ENV"
+
+      - name: Compiler les deux applis
+        run: |
+          mkdir -p apk
+          for app in coach client; do
+            npm run sync -w "apps/$app"
+            (cd "apps/$app/android" && ./gradlew --no-daemon assembleRelease "-PversionCode=$GITHUB_RUN_NUMBER" "-PversionName=$VERSION")
+          done
+          cp apps/coach/android/app/build/outputs/apk/release/app-release.apk "apk/CruxPlan-Coach-$VERSION.apk"
+          cp apps/client/android/app/build/outputs/apk/release/app-release.apk "apk/CruxPlan-$VERSION.apk"
+
+      - name: Publier la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "- **CruxPlan-Coach-$VERSION.apk** : l'appli du coach"
+            echo "- **CruxPlan-$VERSION.apk** : l'appli des athlètes"
+            if [ -n "$TEMPORARY_KEY" ]; then
+              echo
+              echo "Signée avec une clé provisoire : désinstalle l'ancienne version avant d'installer celle-ci. Voir « Clé de signature » dans le README."
+            fi
+          } > notes.md
+          gh release create "v$VERSION" apk/*.apk --target "$GITHUB_SHA" --title "CruxPlan $VERSION" --notes-file notes.md

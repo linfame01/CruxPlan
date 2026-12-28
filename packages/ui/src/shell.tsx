@@ -1,0 +1,48 @@
+import { StrictMode, useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { ArrowLeft } from 'lucide-react'
+import type { Role } from '@cruxplan/shared'
+import { api, clearSession, flushOutbox, hasSession, setOnExpired, type Me } from './api.ts'
+import { Loading, toast, Toaster } from './components.tsx'
+import { goBack, refresh, useQuery, useRoute } from './hooks.ts'
+import { Login } from './views.tsx'
+import './styles.css'
+
+export interface NavItem { path: string; label: string; icon: ComponentType; badge?: number }
+
+export function Shell({ brand, items, children }: { brand: string; items: NavItem[]; children: ReactNode }) {
+  const [root = ''] = useRoute()
+  return <div className="shell">
+    <nav className="nav" aria-label="Menu"><h1 className="brand">{brand}</h1>{items.map(({ path, label, icon: Icon, badge }) =>
+      <a key={path} href={`#/${path}`} aria-current={root === path ? 'page' : undefined}><Icon />{label}{!!badge && <span className="dot"><span className="sr">, non lus : </span>{badge}</span>}</a>)}</nav>
+    <main>{children}</main></div>
+}
+
+export function Head({ title, back, children }: { title: string; back?: string; children?: ReactNode }) {
+  return <div className="head">{back !== undefined && <button className="icon" onClick={() => goBack(back)} aria-label="Retour"><ArrowLeft /></button>}<h1>{title}</h1>{children}</div>
+}
+
+/** Session, rechargement automatique et envoi des saisies en attente : commun aux deux applis. */
+export function mount(role: Role, App: ComponentType<{ me: Me; logout: () => void }>) {
+  document.body.dataset.app = role === 'coach' ? 'coach' : 'client'
+
+  function Root() {
+    const [signedIn, setSignedIn] = useState(hasSession())
+    const { data: me, error } = useQuery<Me>(signedIn ? '/me' : null)
+    const leave = () => { clearSession(); setSignedIn(false); location.hash = '/' }
+    useEffect(() => {
+      setOnExpired(leave)
+      const sync = async () => { if (await flushOutbox()) toast('Tes saisies hors ligne sont envoyées'); refresh() }
+      const visible = () => { if (document.visibilityState === 'visible') void sync() }
+      const timer = setInterval(visible, 60_000)
+      addEventListener('online', sync)
+      document.addEventListener('visibilitychange', visible)
+      void flushOutbox()
+      return () => { clearInterval(timer); removeEventListener('online', sync); document.removeEventListener('visibilitychange', visible) }
+    }, [])
+    if (!signedIn) return <Login role={role} onDone={() => setSignedIn(true)} />
+    if (!me) return <Loading error={error} />
+    return <App me={me} logout={() => { void api('POST', '/logout').catch(() => {}); leave() }} />
+  }
+  createRoot(document.getElementById('root')!).render(<StrictMode><Root /><Toaster /></StrictMode>)
+}
