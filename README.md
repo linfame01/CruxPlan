@@ -6,7 +6,8 @@ Suivi d'entraînement en escalade : une appli Android pour le coach, une pour se
 |---|---|
 | `apps/coach` | Appli **CruxPlan Coach** : planification, banque d'exercices, retours, règlements |
 | `apps/client` | Appli **CruxPlan** : programme, chrono, retours de séance, suivi |
-| `server` | API et base SQLite (Node 24) |
+| `server` | API et base SQLite (Node 22 ou plus récent) |
+| `nas` | Script de démarrage et assemblage du paquet serveur |
 | `packages/shared` | Types et calculs communs (dates, chrono, charge, tests) |
 | `packages/ui` | Composants et écrans communs aux deux applis |
 
@@ -20,34 +21,34 @@ Le serveur sert aussi les deux applis en version web : `/app/` pour les athlète
 
 Ces droits sont vérifiés par le serveur. Le prévu et le réalisé sont stockés dans des tables séparées : un retour n'écrase jamais la programmation. L'athlète ne voit une semaine qu'une fois publiée par le coach.
 
-## Installer le serveur sur le NAS
+## Installer le serveur sur le NAS (Synology DS220j, sans Docker)
 
-Il faut un NAS capable de faire tourner Docker, avec Docker Compose.
+Il faut DSM 7.2 ou plus récent. Le serveur occupe environ 100 Mo de mémoire, et jusqu'à 270 Mo pendant l'import de la banque d'exercices.
 
-```sh
-git clone https://github.com/linfame01/CruxPlan.git && cd CruxPlan
-cp .env.example .env        # renseigner l'e-mail et le mot de passe du coach
-mkdir -p data
-docker compose up -d --build
-```
+1. **Centre de paquets** : installer **Node.js v22** et le garder à jour (une faille critique est corrigée depuis la version 22.23.4-1011).
+2. Télécharger `CruxPlan-serveur-NAS-….zip` depuis les **Releases**. Avec **File Station**, le déposer puis l'extraire dans un dossier partagé auquel personne d'autre n'a accès, par exemple `apps`. On obtient `/volume1/apps/cruxplan`.
+3. Dans ce dossier, copier `cruxplan.conf.exemple` sous le nom `cruxplan.conf` et remplir les trois lignes `COACH_…` (paquet **Éditeur de texte** de DSM, ou depuis un ordinateur).
+4. **Panneau de configuration > Planificateur de tâches > Créer > Tâche déclenchée > Script défini par l'utilisateur** :
+   - utilisateur : ton compte, propriétaire du dossier (pas `root`), événement : **Démarrage** ;
+   - script : `sh /volume1/apps/cruxplan/cruxplan.sh restart`
 
-1. Faire pointer `cruxplan.laurouf.com` vers la connexion du NAS, avec le port 443 redirigé vers lui.
-2. Créer un certificat HTTPS pour ce nom. Android refuse les connexions sans certificat valide.
-3. Dans le proxy inverse du NAS, envoyer `https://cruxplan.laurouf.com` vers `http://localhost:8080`. Ne pas ouvrir le port 8080 sur Internet.
-4. Vérifier que `https://cruxplan.laurouf.com/api/health` répond `{"ok":true}`.
-5. Se connecter à l'appli coach, puis importer la banque d'exercices (`.xlsx`) depuis l'écran **Exercices**.
+   Enregistrer, puis sélectionner la tâche et **Exécuter**. Le serveur redémarrera ensuite avec le NAS. En cas de souci, lire `data/cruxplan.log`.
+5. Sur la box, rediriger les ports 80 et 443 vers le NAS, et faire pointer `cruxplan.laurouf.com` vers la connexion.
+6. **Panneau de configuration > Sécurité > Certificat** : ajouter un certificat Let's Encrypt pour `cruxplan.laurouf.com`. Android refuse les connexions sans certificat valide.
+7. **Panneau de configuration > Portail de connexion > Avancé > Proxy inversé** : source `HTTPS`, `cruxplan.laurouf.com`, port `443` ; destination `HTTP`, `localhost`, port `8080`. Puis, dans **Sécurité > Certificat > Paramètres**, associer le certificat à cette entrée.
+8. Vérifier que `https://cruxplan.laurouf.com/api/health` répond `{"ok":true}`, se connecter à l'appli coach et importer la banque d'exercices (`.xlsx`) depuis l'écran **Exercices**.
 
-Mise à jour : `git pull && docker compose up -d --build`.
+Mise à jour : extraire le nouveau zip par-dessus l'ancien dossier, puis exécuter à nouveau la tâche. `cruxplan.conf` et `data/` ne sont pas dans le zip, ils sont donc conservés.
 
 ### Données et sauvegardes
 
-Tout est dans `data/`. Une copie de la base est faite chaque jour dans `data/sauvegardes/` et les 14 dernières sont gardées. Inclure ce dossier dans la sauvegarde du NAS vers un autre support.
+Tout est dans `data/`. Une copie de la base est faite chaque jour dans `data/sauvegardes/` et les 14 dernières sont gardées. Inclure ce dossier dans une sauvegarde vers un autre support (Hyper Backup, par exemple).
 
-Pour restaurer : `docker compose down`, remplacer `data/cruxplan.sqlite` par la copie choisie, supprimer `data/cruxplan.sqlite-wal` et `data/cruxplan.sqlite-shm`, puis `docker compose up -d`.
+Pour restaurer : `sh cruxplan.sh stop`, remplacer `data/cruxplan.sqlite` par la copie choisie, supprimer `data/cruxplan.sqlite-wal` et `data/cruxplan.sqlite-shm`, puis `sh cruxplan.sh start`.
 
-## Générer les APK
+## Générer les APK et le paquet serveur
 
-GitHub, onglet **Actions**, **Publier les APK**, **Run workflow**. Les deux APK arrivent dans les **Releases**. Elles se connectent à `https://cruxplan.laurouf.com` ; l'adresse se change dans `.github/workflows/release-apk.yml` (`VITE_API_URL`).
+GitHub, onglet **Actions**, **Publier les APK**, **Run workflow**. Les deux APK et le zip du serveur arrivent dans les **Releases**. Les APK se connectent à `https://cruxplan.laurouf.com` ; l'adresse se change dans `.github/workflows/release-apk.yml` (`VITE_API_URL`).
 
 ### Clé de signature
 

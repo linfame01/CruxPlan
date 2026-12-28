@@ -75,6 +75,14 @@ jobs:
           cp apps/coach/android/app/build/outputs/apk/release/app-release.apk "apk/CruxPlan-Coach-$VERSION.apk"
           cp apps/client/android/app/build/outputs/apk/release/app-release.apk "apk/CruxPlan-$VERSION.apk"
 
+      # Même origine que l'API : les versions web du paquet n'ont pas besoin d'adresse de serveur.
+      - name: Assembler le paquet serveur
+        env:
+          VITE_API_URL: ""
+        run: |
+          npm run build
+          sh nas/paquet.sh "apk/CruxPlan-serveur-NAS-$VERSION.zip"
+
       - name: Publier la release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -82,9 +90,10 @@ jobs:
           {
             echo "- **CruxPlan-Coach-$VERSION.apk** : l'appli du coach"
             echo "- **CruxPlan-$VERSION.apk** : l'appli des athlètes"
+            echo "- **CruxPlan-serveur-NAS-$VERSION.zip** : le serveur à copier sur le NAS"
             if [ -n "$TEMPORARY_KEY" ]; then
               echo
               echo "Signée avec une clé provisoire : désinstalle l'ancienne version avant d'installer celle-ci. Voir « Clé de signature » dans le README."
             fi
           } > notes.md
-          gh release create "v$VERSION" apk/*.apk --target "$GITHUB_SHA" --title "CruxPlan $VERSION" --notes-file notes.md
+          gh release create "v$VERSION" apk/* --target "$GITHUB_SHA" --title "CruxPlan $VERSION" --notes-file notes.md

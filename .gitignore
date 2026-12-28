@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .env
+cruxplan.conf
 data/
 *.keystore
 *.jks
