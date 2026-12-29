@@ -72,6 +72,23 @@ jobs:
             echo "KEY_ALIAS=cruxplan"
           } >> "$GITHUB_ENV"
 
+      - name: Activer les notifications appli fermée
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::warning::GOOGLE_SERVICES_JSON absent : les applis ne recevront pas de notification quand elles sont fermées. Voir « Notifications appli fermée » dans le README."
+            exit 0
+          fi
+          for app in client:com.laurouf.cruxplan coach:com.laurouf.cruxplan.coach; do
+            if ! jq -e --arg id "${app#*:}" 'any(.client[].client_info.android_client_info.package_name; . == $id)' <<< "$GOOGLE_SERVICES_JSON" > /dev/null; then
+              echo "::error::GOOGLE_SERVICES_JSON ne contient pas l'appli ${app#*:}. Ajoute-la dans Firebase, puis recopie le nouveau google-services.json en entier."
+              exit 1
+            fi
+            printf '%s' "$GOOGLE_SERVICES_JSON" > "apps/${app%%:*}/android/app/google-services.json"
+          done
+          echo "VITE_PUSH=1" >> "$GITHUB_ENV"
+
       - name: Compiler les deux applis
         run: |
           mkdir -p apk

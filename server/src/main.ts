@@ -5,6 +5,7 @@ import { buildApp } from './app.ts'
 import { hashPassword } from './auth.ts'
 import { Db } from './db.ts'
 import { backup, paymentReminders } from './jobs.ts'
+import { findPushKey, firebase, startPush } from './push.ts'
 
 const DATA = resolve(process.env.DATA_DIR ?? 'data')
 const WEB = resolve(process.env.WEB_DIR ?? 'web')
@@ -42,5 +43,9 @@ const daily = () => {
 daily()
 setInterval(daily, 3_600_000).unref()
 
+const pushKey = findPushKey(DATA)
+const stopPush = pushKey && startPush(db, firebase(pushKey, t => app.log.error(t)), t => app.log.error(t))
+app.log.info(pushKey ? `Notifications appli fermée : actives (${pushKey.project_id})` : 'Notifications appli fermée : inactives, aucune clé Firebase dans data/')
+
 await app.listen({ host: process.env.HOST ?? '0.0.0.0', port: Number(process.env.PORT ?? 8080) })
-for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => void app.close().then(() => { db.raw.close(); process.exit(0) }))
+for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => { stopPush?.(); void app.close().then(() => { db.raw.close(); process.exit(0) }) })

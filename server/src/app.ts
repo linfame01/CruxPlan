@@ -106,6 +106,11 @@ export function buildApp(db: Db, opts: { logger?: boolean } = {}) {
       return { ok: true }
     })
 
+    api.post('/api/devices', async req => {
+      db.run('INSERT OR REPLACE INTO push_devices (session, token) VALUES (?, ?)', sha(bearer(req)), parse(S.device, req.body).token)
+      return { ok: true }
+    })
+
     // --- Banque d'exercices : lecture et écriture réservées au coach.
     // L'athlète reçoit le contenu des exercices de ses séances, pas toute la banque.
     api.register(async bank => {
