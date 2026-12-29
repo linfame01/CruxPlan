@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { CalendarPlus, Plus, Send, Trash2 } from 'lucide-react'
 import {
   EQUIPMENT, EVENT_AVAILABILITY, EVENT_CATEGORIES, EVENT_PRIORITIES, formatDate, hangTargets, leadingNumber, PAYMENT_LABELS,
@@ -253,10 +253,10 @@ function TestSheet({ value, role, busy, onClose, onSave, onRemove }: { value: Te
 // --- Règlements ---------------------------------------------------------------------
 
 const PAY_CLASS = { paid: 'good', pending: '', overdue: 'bad', check: 'warn' } as const
-export function PaymentRow({ p, showName, onClick }: { p: Payment; showName?: boolean; onClick?: () => void }) {
+export function PaymentRow({ p, showName, onClick, action }: { p: Payment; showName?: boolean; onClick?: () => void; action?: ReactNode }) {
   const inner = <><div className="grow"><div className="title">{showName ? p.athleteName : p.label}</div>
-    <div className="small muted">{showName && `${p.label}, `}{p.paidAt ? `réglé le ${formatDate(p.paidAt)}` : `échéance le ${formatDate(p.due, { day: 'numeric', month: 'short', year: 'numeric' })}`}</div></div>
-    <b className="num">{euros(p.amountCents)}</b><span className={`badge ${PAY_CLASS[p.status]}`}>{PAYMENT_LABELS[p.status]}</span></>
+    <div className="small muted">{showName && `${p.label}, `}{p.paidAt ? `réglé ${p.online === 'paid' ? 'en ligne ' : ''}le ${formatDate(p.paidAt)}` : `échéance le ${formatDate(p.due, { day: 'numeric', month: 'short', year: 'numeric' })}`}</div></div>
+    <b className="num">{euros(p.amountCents)}</b>{p.online === 'processing' && p.status === 'pending' ? <span className="badge">Paiement en cours</span> : !(action && p.status === 'pending') && <span className={`badge ${PAY_CLASS[p.status]}`}>{PAYMENT_LABELS[p.status]}</span>}{action}</>
   return onClick ? <button className="line" onClick={onClick}>{inner}</button> : <div className="line">{inner}</div>
 }
 

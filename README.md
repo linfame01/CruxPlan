@@ -44,6 +44,20 @@ Après cinq démarrages ratés de suite, le serveur reste arrêté pour ne pas o
 
 Mise à jour : extraire le nouveau zip par-dessus l'ancien dossier, puis exécuter à nouveau la tâche. `cruxplan.conf` et `data/` ne sont pas dans le zip, ils sont donc conservés.
 
+### Paiement en ligne (facultatif)
+
+L'athlète règle ses échéances depuis l'appli, sur la page de paiement de [Stripe](https://stripe.com/fr), par carte, PayPal ou prélèvement SEPA. L'argent arrive sur le compte Stripe du coach. Le règlement passe à « payé », le coach est prévenu et l'échéance suivante est créée. Tout est désactivé au départ : le coach marque alors les règlements lui-même.
+
+Le coach règle tout dans son appli, écran **Règlements > Paiement en ligne** :
+
+1. Créer un compte Stripe et l'activer (identité, IBAN).
+2. Dans Stripe, **Clés API > Créer une clé secrète**, avec des autorisations personnalisées : **Checkout Sessions** en écriture et **PaymentIntents** en lecture. Commencer par une clé de test, et la coller dans l'appli.
+3. Cocher les moyens à proposer. L'appli indique les frais de chacun et signale ceux qui restent à activer dans Stripe. Pour PayPal, il faut y relier un compte PayPal professionnel.
+4. Activer le paiement en ligne. Pour une exception, ouvrir la fiche de l'athlète, rubrique **Règlements**.
+5. Avec la clé de test, payer un règlement avec la carte `4242 4242 4242 4242`, une date future et trois chiffres au choix. Quand tout va bien, remplacer la clé par la vraie.
+
+Le serveur interroge Stripe à l'affichage des règlements et toutes les cinq minutes : aucun webhook à configurer. Un prélèvement SEPA reste « en cours » plusieurs jours. Les remboursements et les contestations se gèrent dans Stripe et ne sont pas reportés dans CruxPlan. La clé est enregistrée dans la base, donc aussi dans ses sauvegardes : en cas de fuite, la supprimer dans Stripe.
+
 ### Données et sauvegardes
 
 Tout est dans `data/`. Une copie de la base est faite chaque jour dans `data/sauvegardes/` et les 14 dernières sont gardées. Inclure ce dossier dans une sauvegarde vers un autre support (Hyper Backup, par exemple).
@@ -119,7 +133,7 @@ npm test && npm run typecheck
 
 ## Pas encore fait
 
-- Paiement en ligne : le coach marque lui-même les règlements reçus.
+- Prélèvement automatique à chaque échéance : l'athlète doit payer chaque règlement lui-même.
 - Reprise des anciennes feuilles de route Excel des athlètes.
 
 Ce dépôt est public : ne jamais y déposer de données d'athlètes, la banque d'exercices ou la clé de signature.

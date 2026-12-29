@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path'
 import fastifyStatic from '@fastify/static'
 import { buildApp } from './app.ts'
 import { hashPassword } from './auth.ts'
+import { syncCheckouts } from './checkout.ts'
 import { Db } from './db.ts'
 import { backup, paymentReminders } from './jobs.ts'
 import { findPushKey, firebase, startPush } from './push.ts'
@@ -42,6 +43,8 @@ const daily = () => {
 }
 daily()
 setInterval(daily, 3_600_000).unref()
+// Confirme les paiements en ligne même si l'athlète ne revient pas dans l'appli.
+setInterval(() => void syncCheckouts(db).catch(e => app.log.error(e)), 300_000).unref()
 
 const pushKey = findPushKey(DATA)
 const stopPush = pushKey && startPush(db, firebase(pushKey, t => app.log.error(t)), t => app.log.error(t))
