@@ -54,7 +54,7 @@ button { cursor: pointer; }
 .nav a { flex: 1; min-width: 0; display: grid; place-content: center; justify-items: center; gap: 2px; font-size: .75rem; color: var(--muted); text-decoration: none; position: relative; }
 .nav a[aria-current] { color: var(--accent); font-weight: 650; }
 .nav .brand { display: none; }
-.dot { position: absolute; top: 6px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--bad); color: light-dark(#fff, #200); font: 700 .7rem/18px 'Archivo Variable', sans-serif; text-align: center; }
+.dot { position: absolute; top: 6px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--bad); color: light-dark(#fff, #200); font: 700 .7rem/18px 'Archivo Variable', sans-serif; text-align: center; white-space: nowrap; }
 @media (min-width: 900px) {
   .shell { padding: var(--top) 0 0 208px; }
   .nav { inset: 0 auto 0 0; width: 208px; height: auto; flex-direction: column; border: 0; border-right: 1px solid var(--line); padding: 16px 12px; gap: 4px; }
