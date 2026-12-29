@@ -1,10 +1,10 @@
-import { useState } from 'react'
-import { CalendarClock, CircleCheck, ExternalLink, Timer, Video } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { CalendarClock, Check as CheckIcon, ChevronLeft, ChevronRight, CircleCheck, ExternalLink, Play, Timer, Video, X } from 'lucide-react'
 import {
   emptyItemFeedback, FATIGUE, formatLong, leadingNumber, parseRest, SLOTS, STATUSES, todayIso,
   type ItemFeedback, type MoveRequest, type Slot, type TimerConfig, type Workout, type WorkoutFeedback, type WorkoutItem, type WorkoutStatus,
 } from '@cruxplan/shared'
-import { api, Area, Check, Choice, Head, Loading, Messages, Num, pendingWrite, queuePut, refresh, Scale, Sheet, Swatch, Text, toast, useAction, useDebounced, useQuery, ApiError } from '@cruxplan/ui'
+import { api, Area, CATEGORY_LABEL, Check, Choice, go, goBack, goReplace, Head, Loading, Messages, Num, pendingWrite, queuePut, refresh, Scale, Sheet, Swatch, Text, toast, useAction, useDebounced, useQuery, ApiError } from '@cruxplan/ui'
 import { TimerScreen } from './timer.tsx'
 
 interface Payload { workout: WorkoutFeedback | null; items: Record<string, ItemFeedback> }
@@ -21,20 +21,20 @@ const RPE = [['10', '0', 'Maximal'], ['9', '1', 'Presque maximal'], ['8', '2', '
 
 const timerFor = (i: WorkoutItem): TimerConfig => i.timer ?? { work: 0, rest: 0, reps: 1, sets: Math.min(50, Math.max(1, Math.round(leadingNumber(i.sets) ?? 1))), restSets: parseRest(i.restSets) }
 
-export function WorkoutPage({ athleteId, id, me }: { athleteId: number; id: number; me: number }) {
+/** `step` : numéro de l'exercice affiché en plein écran, absent sur la vue d'ensemble. */
+export function WorkoutPage({ athleteId, id, me, step }: { athleteId: number; id: number; me: number; step: number | undefined }) {
   const path = `/athletes/${athleteId}/workouts/${id}`
   const { data: w, error } = useQuery<Workout>(path)
   if (!w) return <div className="page narrow"><Head title="Séance" back="/" /><Loading error={error} /></div>
-  return <Session key={w.id} w={w} path={path} athleteId={athleteId} me={me} />
+  return <Session key={w.id} w={w} path={path} athleteId={athleteId} me={me} step={step} />
 }
 
-function Session({ w, path, athleteId, me }: { w: Workout; path: string; athleteId: number; me: number }) {
+function Session({ w, path, athleteId, me, step }: { w: Workout; path: string; athleteId: number; me: number; step: number | undefined }) {
   const feedbackPath = `${path}/feedback`
   const [p, setP] = useState<Payload>(() => pendingWrite<Payload>(feedbackPath) ?? {
     workout: w.feedback && strip(w.feedback), items: Object.fromEntries(w.items.filter(i => i.feedback).map(i => [i.id, i.feedback!])),
   })
   const [saved, setSaved] = useState('')
-  const [timer, setTimer] = useState<WorkoutItem | null>(null)
   const [finishing, setFinishing] = useState(false)
   const [moving, setMoving] = useState(false)
   const { data: moves } = useQuery<MoveRequest[]>(`/athletes/${athleteId}/moves`)
@@ -57,6 +57,9 @@ function Session({ w, path, athleteId, me }: { w: Workout; path: string; athlete
     auto.run(next)
   }
   const doneCount = w.items.filter(i => p.items[i.id]?.done).length
+  const base = `/seance/${athleteId}/${w.id}`
+  const current = step ? w.items[step - 1] : undefined
+  const resume = Math.max(0, w.items.findIndex(i => !p.items[i.id]?.done)) + 1
 
   return (
     <div className="page narrow">
@@ -66,26 +69,29 @@ function Session({ w, path, athleteId, me }: { w: Workout; path: string; athlete
           : !p.workout && w.date >= todayIso() && <button className="btn" style={{ marginTop: 8 }} onClick={() => setMoving(true)}><CalendarClock />Proposer un autre jour</button>}</div>
       {w.instructions && <section className="card"><h2>Consignes</h2><p className="pre">{w.instructions}</p></section>}
 
-      <details className="card"><summary>Repères RPE et RER</summary><p className="small muted">RPE : effort ressenti. RER : répétitions que tu aurais encore pu faire.</p>
-        <table className="table num"><thead><tr><th>RPE</th><th>RER</th><th>Effort</th></tr></thead><tbody>{RPE.map(([a, b, c]) => <tr key={a}><td>{a}</td><td>{b}</td><td>{c}</td></tr>)}</tbody></table></details>
-
-      {w.items.map((it, i) => <div key={it.id} className="stack">
+      <div className="stack">{w.items.map((it, i) => <div key={it.id} className="stack">
         {it.section && (i === 0 || w.items[i - 1]!.section !== it.section) && <h2>{it.section}</h2>}
-        <Item it={it} fb={p.items[it.id] ?? emptyItemFeedback()} onChange={patch => setItem(it.id, patch)} onTimer={() => setTimer(it)} /></div>)}
+        <a className="card exo" href={`#${base}/${i + 1}`}>
+          {p.items[it.id]?.done ? <CircleCheck className="exo-done" aria-label="Fait" /> : <span className="exo-num num">{i + 1}</span>}
+          <div className="grow"><div className="title"><Swatch category={it.category} /> {it.name}</div>{summary(it) && <div className="small muted">{summary(it)}</div>}</div><ChevronRight /></a></div>)}</div>
       {w.items.length === 0 && <p className="muted">Ton coach n’a pas encore détaillé cette séance.</p>}
 
       {p.workout && <section className="card"><h2>Mon bilan</h2><div className="row"><span className="badge">{STATUSES[p.workout.status]}</span>{p.workout.minutes != null && <span className="badge num">{p.workout.minutes} min</span>}{p.workout.rpe != null && <span className="badge num">RPE {p.workout.rpe}/10</span>}{p.workout.fatigue && <span className="badge">Fatigue {p.workout.fatigue.toLowerCase()}</span>}</div>
         {p.workout.comment && <p className="pre">{p.workout.comment}</p>}</section>}
-      <div className="finish"><button className="btn primary block" onClick={() => setFinishing(true)}>{p.workout ? 'Modifier mon bilan' : `Terminer la séance (${doneCount}/${w.items.length})`}</button><p className="small muted" role="status">{saved}</p></div>
+      <div className="finish">
+        {w.items.length > 0 && <button className={`btn block ${p.workout ? '' : 'primary'}`} onClick={() => go(`${base}/${resume}`)}><Play />{p.workout || doneCount === w.items.length ? 'Revoir les exercices' : doneCount ? `Reprendre (${doneCount}/${w.items.length})` : 'Commencer la séance'}</button>}
+        <button className={`btn block ${w.items.length ? '' : 'primary'}`} onClick={() => setFinishing(true)}>{p.workout ? 'Modifier mon bilan' : 'Faire mon bilan'}</button><p className="small muted" role="status">{saved}</p></div>
+      <Reperes />
       <section className="card"><h2>Échanger avec mon coach</h2><Messages athleteId={athleteId} me={me} workoutId={w.id} /></section>
 
-      {timer && <TimerScreen name={timer.name} config={timerFor(timer)} onClose={() => setTimer(null)} onFinish={() => { setItem(timer.id, { done: true }); setTimer(null) }} />}
+      {current && <Runner items={w.items} index={step! - 1} feedback={p.items} saved={saved} onChange={setItem}
+        onGo={i => goReplace(`${base}/${i + 1}`)} onClose={() => goBack(base)} onEnd={() => setFinishing(true)} />}
       {finishing && <FinishSheet value={p.workout} suggested={doneCount === w.items.length ? 'done' : 'partial'} planned={w.plannedMinutes} onClose={() => setFinishing(false)} onSave={async workout => {
         const next = { ...p, workout }
         // Le bilan contient déjà toutes les lignes : l'envoi différé est inutile.
         auto.cancel()
         setP(next)
-        if (await send(next)) { setFinishing(false); toast('Bilan enregistré'); refresh() }
+        if (await send(next)) { setFinishing(false); toast('Bilan enregistré'); refresh(); if (current) goBack(base) }
       }} />}
       {moving && <MoveSheet w={w} athleteId={athleteId} onClose={() => setMoving(false)} />}
     </div>
@@ -93,22 +99,61 @@ function Session({ w, path, athleteId, me }: { w: Workout; path: string; athlete
 }
 const strip = ({ at: _a, seen: _s, ...f }: NonNullable<Workout['feedback']>): WorkoutFeedback => f
 
-function Item({ it, fb, onChange, onTimer }: { it: WorkoutItem; fb: ItemFeedback; onChange: (p: Partial<ItemFeedback>) => void; onTimer: () => void }) {
-  const facts = [['Séries', it.sets], ['Reps', it.reps], ['Charge', it.load], ['Effort visé', it.effort], ['Repos entre séries', it.restSets], ['Repos avant la suite', it.restNext]].filter(([, v]) => v && v !== '—')
-  return <article className={`card item ${fb.done ? 'done' : ''}`}>
-    <div className="row" style={{ flexWrap: 'nowrap' }}><h3 className="grow"><Swatch category={it.category} /> {it.name}</h3>{fb.done && <CircleCheck style={{ color: 'var(--good)' }} aria-label="Fait" />}</div>
-    {it.modalities && <p className="pre modal">{it.modalities}</p>}
-    {facts.length > 0 && <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
-    <div className="row"><button className="btn" onClick={onTimer}><Timer />Chrono</button>
-      {it.videoUrl && <a className="btn" href={it.videoUrl} target="_blank" rel="noreferrer"><Video />Vidéo</a>}{it.sheetUrl && <a className="btn" href={it.sheetUrl} target="_blank" rel="noreferrer"><ExternalLink />Fiche</a>}</div>
-    {(it.instructions || it.description) && <details><summary>Comment faire</summary><div className="stack">{it.description && <p className="pre">{it.description}</p>}{it.instructions && <div><h3>Consignes</h3><p className="pre">{it.instructions}</p></div>}</div></details>}
-    {it.coachComment && <div className="notice"><div><b>Ton coach</b><p className="pre">{it.coachComment}</p></div></div>}
-    <Check label="Exercice fait" checked={fb.done} onChange={done => onChange({ done })} />
-    <details open={fb.done}><summary>Mon retour</summary><div className="stack">
-      <div className="fields" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>{fieldsFor(it.category).map(([k, label]) => <Text key={k} label={label} value={fb[k]} onChange={v => onChange({ [k]: v })} />)}</div>
-      <Scale label="Effort ressenti (RPE)" low="Aucun effort" high="Maximum" value={fb.rpe} onChange={rpe => onChange({ rpe })} />
-      <Area label="Notes" placeholder="Sensations, difficultés" value={fb.notes} onChange={notes => onChange({ notes })} /></div></details>
-  </article>
+const known = (v: string) => !!v && v !== '—'
+const summary = (it: WorkoutItem) => [known(it.sets) && known(it.reps) ? `${it.sets} × ${it.reps}` : known(it.sets) ? `${it.sets} séries` : known(it.reps) && it.reps, known(it.load) && it.load, known(it.effort) && it.effort].filter(Boolean).join(', ')
+
+const Reperes = () => <details className="card"><summary>Repères RPE et RER</summary><p className="small muted">RPE : effort ressenti. RER : répétitions que tu aurais encore pu faire.</p>
+  <table className="table num"><thead><tr><th>RPE</th><th>RER</th><th>Effort</th></tr></thead><tbody>{RPE.map(([a, b, c]) => <tr key={a}><td>{a}</td><td>{b}</td><td>{c}</td></tr>)}</tbody></table></details>
+
+/** Un exercice à la fois, en plein écran, avec les commandes à portée de pouce. */
+function Runner({ items, index, feedback, saved, onChange, onGo, onClose, onEnd }: {
+  items: WorkoutItem[]; index: number; feedback: Record<string, ItemFeedback>; saved: string
+  onChange: (itemId: number, p: Partial<ItemFeedback>) => void; onGo: (index: number) => void; onClose: () => void; onEnd: () => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const retour = useRef<HTMLElement>(null)
+  const [timing, setTiming] = useState(false)
+  useEffect(() => { ref.current?.showModal() }, [])
+  const it = items[index]!
+  const fb = feedback[it.id] ?? emptyItemFeedback()
+  const next = items[index + 1]
+  const forward = () => (next ? onGo(index + 1) : onEnd())
+  const finish = () => {
+    onChange(it.id, { done: true })
+    setTiming(false)
+    // Attend l'affichage du retour, qui n'apparaît qu'une fois l'exercice fait.
+    requestAnimationFrame(() => retour.current?.scrollIntoView({ block: 'start' }))
+  }
+  const main = [['Séries', it.sets], ['Reps', it.reps], ['Charge', it.load]].filter(([, v]) => known(v!))
+  const more = [['Effort visé', it.effort], ['Repos entre séries', it.restSets], ['Repos avant la suite', it.restNext]].filter(([, v]) => known(v!))
+
+  return <>
+    <dialog ref={ref} className="runner" aria-label={`Exercice ${index + 1} sur ${items.length} : ${it.name}`} onCancel={e => { if (e.target === ref.current) { e.preventDefault(); onClose() } }}>
+      <header><div className="row"><b className="grow num">Exercice {index + 1} sur {items.length}</b><button className="icon" onClick={onClose} aria-label="Revenir à la séance"><X /></button></div>
+        <div className="steps" aria-hidden>{items.map((x, i) => <i key={x.id} className={`${feedback[x.id]?.done ? 'done' : ''} ${i === index ? 'now' : ''}`} />)}</div></header>
+      <div className="runner-body" key={it.id}>
+        <div><p className="muted"><Swatch category={it.category} /> {[it.section, CATEGORY_LABEL[it.category]].filter(Boolean).join(', ')}</p><h1>{it.name}</h1></div>
+        {it.modalities && <p className="pre modal">{it.modalities}</p>}
+        {main.length > 0 && <dl className="facts big">{main.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+        {more.length > 0 && <dl className="facts">{more.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+        {it.coachComment && <div className="notice"><div><b>Ton coach</b><p className="pre">{it.coachComment}</p></div></div>}
+        {(it.videoUrl || it.sheetUrl) && <div className="row">{it.videoUrl && <a className="btn" href={it.videoUrl} target="_blank" rel="noreferrer"><Video />Vidéo</a>}{it.sheetUrl && <a className="btn" href={it.sheetUrl} target="_blank" rel="noreferrer"><ExternalLink />Fiche</a>}</div>}
+        {(it.instructions || it.description) && <details className="card"><summary>Comment faire</summary><div className="stack">{it.description && <p className="pre">{it.description}</p>}{it.instructions && <div><h3>Consignes</h3><p className="pre">{it.instructions}</p></div>}</div></details>}
+        {fb.done && <section ref={retour} className="card retour"><div className="row between"><h2>Mon retour</h2><span className="small muted" role="status">{saved}</span></div>
+          <Scale label="Effort ressenti (RPE)" low="Aucun effort" high="Maximum" value={fb.rpe} onChange={rpe => onChange(it.id, { rpe })} />
+          <div className="fields" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>{fieldsFor(it.category).map(([k, label]) => <Text key={k} label={label} value={fb[k]} onChange={v => onChange(it.id, { [k]: v })} />)}</div>
+          <Area label="Notes" placeholder="Sensations, difficultés" value={fb.notes} onChange={notes => onChange(it.id, { notes })} />
+          <Check label="Exercice fait" checked={fb.done} onChange={done => onChange(it.id, { done })} /></section>}
+        {fb.done && <Reperes />}
+      </div>
+      <footer><div className="runner-actions"><button className="btn" onClick={() => setTiming(true)}><Timer />Chrono</button>
+        {fb.done ? <button className="btn primary" onClick={forward}>{next ? <>Suivant<ChevronRight /></> : 'Faire mon bilan'}</button> : <button className="btn primary" onClick={finish}><CheckIcon />Fait</button>}</div>
+        <div className="runner-nav"><button className="icon" aria-label="Exercice précédent" disabled={index === 0} onClick={() => onGo(index - 1)}><ChevronLeft /></button>
+          <span className="small muted">{next ? `Ensuite : ${next.name}` : 'Dernier exercice'}</span>
+          <button className="icon" aria-label="Exercice suivant" disabled={!next} onClick={() => onGo(index + 1)}><ChevronRight /></button></div></footer>
+    </dialog>
+    {timing && <TimerScreen name={it.name} config={timerFor(it)} onClose={() => setTiming(false)} onFinish={finish} />}
+  </>
 }
 
 function FinishSheet({ value, suggested, planned, onClose, onSave }: { value: WorkoutFeedback | null; suggested: WorkoutStatus; planned: number | null; onClose: () => void; onSave: (f: WorkoutFeedback) => Promise<void> }) {
