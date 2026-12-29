@@ -50,8 +50,15 @@ jobs:
         run: |
           FILE="$RUNNER_TEMP/cruxplan.jks"
           if [ -n "$KEYSTORE_BASE64" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$FILE"
             PASSWORD="$SECRET_PASSWORD"
+            if ! printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$FILE"; then
+              echo "::error::KEYSTORE_BASE64 n'est pas un texte base64 complet. Recopie-le en suivant « Clé de signature » dans le README."
+              exit 1
+            fi
+            if ! STOREPASS="$PASSWORD" keytool -list -keystore "$FILE" -storepass:env STOREPASS -alias cruxplan > /dev/null; then
+              echo "::error::Clé illisible : KEYSTORE_PASSWORD manque ou ne correspond pas à KEYSTORE_BASE64, ou la clé n'a pas l'alias « cruxplan »."
+              exit 1
+            fi
           else
             echo "::warning::Aucune clé enregistrée : signature avec une clé provisoire. Il faudra désinstaller l'appli avant d'installer la version suivante."
             PASSWORD="$(openssl rand -hex 16)"

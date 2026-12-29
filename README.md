@@ -56,14 +56,44 @@ GitHub, onglet **Actions**, **Publier les APK**, **Run workflow**. Les deux APK 
 
 ### Clé de signature
 
-Android n'accepte une mise à jour que si elle est signée avec la même clé que la version installée. Sans clé enregistrée, chaque release utilise une clé provisoire et il faut désinstaller l'appli avant d'installer la suivante. À faire une seule fois, avant de distribuer l'appli :
+Android n'accepte une mise à jour que si elle est signée avec la même clé que la version installée. Sans clé enregistrée, chaque release utilise une clé provisoire et il faut désinstaller l'appli avant d'installer la suivante. À faire une seule fois, avant de distribuer l'appli.
 
-```sh
-keytool -genkeypair -keystore cruxplan.jks -alias cruxplan -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=CruxPlan"
-base64 -w0 cruxplan.jks
+**1. Créer la clé.** `keytool` est fourni avec Java. Il demande de choisir un mot de passe : 6 caractères minimum, uniquement des lettres sans accent, des chiffres et des signes simples comme `-` ou `_`. Sinon il répond « Password is not ASCII ».
+
+Sous Windows, dans PowerShell :
+
+```powershell
+winget install EclipseAdoptium.Temurin.21.JDK
 ```
 
-Dans **Settings > Secrets and variables > Actions**, créer `KEYSTORE_BASE64` (le texte affiché) et `KEYSTORE_PASSWORD`. Garder `cruxplan.jks` et son mot de passe hors du dépôt : perdus, ils ne se remplacent pas.
+Fermer puis rouvrir PowerShell, et lancer :
+
+```powershell
+keytool -genkeypair -keystore "$HOME\cruxplan.jks" -alias cruxplan -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=CruxPlan"
+keytool -list -keystore "$HOME\cruxplan.jks"
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\cruxplan.jks")) | Set-Clipboard
+```
+
+La deuxième commande vérifie le mot de passe et doit afficher une entrée `cruxplan`. La troisième copie la clé, sous forme de texte, dans le presse-papiers.
+
+Sous Linux ou macOS :
+
+```sh
+keytool -genkeypair -keystore ~/cruxplan.jks -alias cruxplan -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=CruxPlan"
+keytool -list -keystore ~/cruxplan.jks
+base64 < ~/cruxplan.jks | tr -d '\n'
+```
+
+**2. L'enregistrer dans GitHub.** Dans le dépôt : **Settings > Secrets and variables > Actions**, onglet **Secrets** (pas **Variables**, dont le contenu reste lisible), partie **Repository secrets** (pas **Environment secrets**, que l'action n'utilise pas), bouton **New repository secret**. En créer deux :
+
+| Name | Secret |
+| --- | --- |
+| `KEYSTORE_BASE64` | Le long texte obtenu avec la dernière commande |
+| `KEYSTORE_PASSWORD` | Le mot de passe choisi à la création de la clé |
+
+**3. Garder une copie** de `cruxplan.jks` et de son mot de passe en lieu sûr, hors du dépôt. GitHub ne les réaffiche jamais, et sans eux il n'est plus possible de mettre à jour les applis installées.
+
+La release suivante sera signée avec cette clé. Les versions déjà installées avec une clé provisoire sont à désinstaller une dernière fois.
 
 ## Développer
 
