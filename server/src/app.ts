@@ -132,7 +132,9 @@ export function buildApp(db: Db, opts: { logger?: boolean } = {}) {
       bank.post('/api/exercises/import', async req => {
         const file = await req.file()
         if (!file) throw new ApiError(400, 'Aucun fichier reçu')
-        const list = await parseBank(await file.toBuffer()).catch(() => { throw new ApiError(400, 'Ce fichier n’est pas un classeur Excel lisible') })
+        const data = await file.toBuffer()
+        let list
+        try { list = parseBank(data) } catch { throw new ApiError(400, 'Ce fichier n’est pas un classeur Excel lisible') }
         if (!list.length) throw new ApiError(400, 'Aucun exercice trouvé : les onglets attendus (RENFO, DOIGT, BRAS…) sont absents')
         return importBank(db, list)
       })

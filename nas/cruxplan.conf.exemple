@@ -7,5 +7,5 @@ COACH_PASSWORD=""
 
 # Le serveur n'écoute que le NAS lui-même : le proxy inversé de DSM lui transmet les connexions HTTPS.
 HOST=127.0.0.1
-PORT=8080
+PORT=18080
 TZ=Europe/Paris

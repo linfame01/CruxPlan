@@ -1,26 +1,8 @@
-import ExcelJS from 'exceljs'
 import { CATEGORIES, guessTimer, normalizeName, type Exercise } from '@cruxplan/shared'
 import type { Db } from './db.ts'
+import { openWorkbook } from './xlsx.ts'
 
 type Draft = Omit<Exercise, 'id'>
-
-const text = (v: ExcelJS.CellValue): string => {
-  if (v == null) return ''
-  if (v instanceof Date) return v.toISOString().slice(0, 10)
-  if (typeof v === 'object') {
-    if ('richText' in v) return v.richText.map(r => r.text).join('').trim()
-    if ('text' in v) return text(v.text as ExcelJS.CellValue)
-    if ('result' in v) return text(v.result as ExcelJS.CellValue)
-    return ''
-  }
-  return String(v).trim()
-}
-const link = (c: ExcelJS.Cell | undefined): string => {
-  if (!c) return ''
-  const v = c.value
-  const url = c.hyperlink || (v && typeof v === 'object' && 'hyperlink' in v ? v.hyperlink : '') || text(v)
-  return /^https:\/\//.test(url) ? url : ''
-}
 
 /** Une colonne est reconnue par le début de son en-tête, l'ordre des colonnes varie d'un onglet à l'autre. */
 const COLUMNS: Record<string, string> = {
@@ -29,46 +11,48 @@ const COLUMNS: Record<string, string> = {
 }
 
 /** Lit le classeur « Banque d'exercices » du coach. */
-export async function parseBank(file: Buffer): Promise<Draft[]> {
-  const wb = new ExcelJS.Workbook()
-  await wb.xlsx.load(file as unknown as ArrayBuffer)
+export function parseBank(file: Buffer): Draft[] {
+  const sheet = openWorkbook(file)
 
   // Zone et matériel ne figurent que dans l'onglet de recherche.
   const extra = new Map<string, { zone: string; material: string }>()
-  const search = wb.getWorksheet('RECHERCHE RAPIDE')
-  search?.eachRow((row, n) => {
-    if (n > 8) extra.set(normalizeName(text(row.getCell(2).value)), { zone: text(row.getCell(1).value), material: text(row.getCell(5).value) })
-  })
+  for (const [n, row] of sheet('RECHERCHE RAPIDE')?.rows ?? []) {
+    if (n > 8) extra.set(normalizeName(row.get(2) ?? ''), { zone: row.get(1) ?? '', material: row.get(5) ?? '' })
+  }
 
   const out = new Map<string, Draft>()
   for (const category of CATEGORIES) {
-    const ws = wb.getWorksheet(category)
+    const ws = sheet(category)
     if (!ws) continue
     const cols: Record<string, number> = {}
-    ws.getRow(1).eachCell((c, i) => {
-      const head = normalizeName(text(c.value))
+    for (const [i, title] of ws.rows.get(1) ?? []) {
+      const head = normalizeName(title)
       const key = Object.keys(COLUMNS).find(k => head.startsWith(k))
       if (key && !(COLUMNS[key]! in cols)) cols[COLUMNS[key]!] = i
-    })
+    }
     if (!cols.name) continue
-    ws.eachRow((row, n) => {
-      if (n === 1) return
-      const get = (k: string) => (cols[k] ? text(row.getCell(cols[k]!).value) : '')
+    for (const [n, row] of [...ws.rows].sort((a, b) => a[0] - b[0])) {
+      if (n === 1) continue
+      const get = (k: string) => row.get(cols[k] ?? 0) ?? ''
+      const link = (k: string) => {
+        const url = (cols[k] && ws.links.get(String.fromCharCode(64 + cols[k]) + n)) || get(k)
+        return /^https:\/\//.test(url) ? url : ''
+      }
       const name = get('name').replace(/\s+/g, ' ')
       // Les lignes de titre et d'introduction n'ont ni description, ni consigne, ni modalités.
       // Dans une ligne fusionnée, toutes les cellules répètent le même texte.
       const body = [get('description'), get('instructions'), get('modalities')].filter(Boolean)
-      if (!name || !body.length || body.every(b => b.replace(/\s+/g, ' ') === name)) return
+      if (!name || !body.length || body.every(b => b.replace(/\s+/g, ' ') === name)) continue
       const key = normalizeName(name)
       const modalities = get('modalities')
       out.set(`${category}|${key}`, {
         category, name, objective: get('objective'), description: get('description'), instructions: get('instructions'),
         modalities, intensity: get('intensity'), progression: get('progression'),
         zone: extra.get(key)?.zone ?? '', material: extra.get(key)?.material ?? '',
-        videoUrl: cols.video ? link(row.getCell(cols.video)) : '', sheetUrl: cols.sheet ? link(row.getCell(cols.sheet)) : '',
+        videoUrl: link('video'), sheetUrl: link('sheet'),
         timer: guessTimer(modalities),
       })
-    })
+    }
   }
   return [...out.values()]
 }

@@ -8,7 +8,11 @@ LOG="$DIR/data/cruxplan.log"
 CONF="$DIR/cruxplan.conf"
 mkdir -p data
 
-running() { [ -f "$PID" ] && kill -0 "$(cat "$PID")" 2>/dev/null; }
+# Après un redémarrage du NAS, le numéro enregistré peut désigner un tout autre programme : on vérifie que c'est bien CruxPlan.
+running() { [ -s "$PID" ] && [ -r "/proc/$(cat "$PID")/cmdline" ] && tr '\0' ' ' < "/proc/$(cat "$PID")/cmdline" | grep -qF "$DIR/cruxplan.sh supervise"; }
+
+say() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG"; }
+memory() { awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo; }
 
 find_node() {
   for n in /var/packages/Node.js_v24/target/usr/local/bin/node /var/packages/Node.js_v22/target/usr/local/bin/node "$(command -v node)"; do
@@ -30,14 +34,28 @@ start() {
   else echo "Le démarrage a échoué ou prend du temps. Dernières lignes du journal :"; tail -n 5 "$LOG"; fi
 }
 
-# Relance le serveur s'il s'arrête de façon imprévue.
+# Relance le serveur s'il s'arrête de façon imprévue, puis abandonne s'il n'arrive pas à démarrer :
+# un NAS à 512 Mo ne doit pas passer son temps à recommencer.
 supervise() {
   trap 'kill "$CHILD" 2>/dev/null; wait "$CHILD" 2>/dev/null; exit 0' TERM INT
+  FAILS=0
   while :; do
-    "$1" --disable-warning=ExperimentalWarning --max-old-space-size=160 "--env-file=$CONF" main.mjs >> "$LOG" 2>&1 &
+    say "Démarrage, $(memory) Mo de mémoire disponible sur le NAS."
+    BEGIN=$(date +%s)
+    (
+      # Les services du NAS passent avant CruxPlan, pour le processeur comme si la mémoire vient à manquer.
+      echo 800 > /proc/self/oom_score_adj
+      command -v nice >/dev/null && set -- nice -n 10 "$1"
+      exec "$@" --disable-warning=ExperimentalWarning --max-semi-space-size=1 --max-old-space-size=160 "--env-file=$CONF" main.mjs
+    ) >> "$LOG" 2>&1 &
     CHILD=$!
     wait "$CHILD"
-    sleep 10 &
+    if [ $(($(date +%s) - BEGIN)) -ge 60 ]; then FAILS=1; else FAILS=$((FAILS + 1)); fi
+    if [ "$FAILS" -ge 5 ]; then
+      say "Cinq démarrages ratés de suite : CruxPlan reste arrêté. Corrige le problème indiqué plus haut, puis relance la tâche."
+      exit 1
+    fi
+    sleep $((FAILS * 10)) &
     CHILD=$!
     wait "$CHILD"
   done
@@ -46,9 +64,9 @@ supervise() {
 stop() {
   running || { echo "CruxPlan est arrêté."; rm -f "$PID"; return; }
   P=$(cat "$PID")
-  kill "$P"
+  kill "$P" || { echo "CruxPlan a été lancé par un autre utilisateur : arrête-le depuis la même tâche."; exit 1; }
   i=0
-  while kill -0 "$P" 2>/dev/null && [ $i -lt 15 ]; do sleep 1; i=$((i + 1)); done
+  while running && [ $i -lt 15 ]; do sleep 1; i=$((i + 1)); done
   rm -f "$PID"
   echo "CruxPlan est arrêté."
 }

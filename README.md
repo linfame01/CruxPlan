@@ -23,7 +23,7 @@ Ces droits sont vérifiés par le serveur. Le prévu et le réalisé sont stock�
 
 ## Installer le serveur sur le NAS (Synology DS220j, sans Docker)
 
-Il faut DSM 7.2 ou plus récent. Le serveur occupe environ 100 Mo de mémoire, et jusqu'à 270 Mo pendant l'import de la banque d'exercices.
+Il faut DSM 7.2 ou plus récent. Le serveur occupe environ 70 Mo de mémoire au démarrage et jusqu'à 135 Mo à l'usage, import de la banque d'exercices compris. Dans le Moniteur de ressources, il apparaît sous le nom `node`.
 
 1. **Centre de paquets** : installer **Node.js v22** et le garder à jour (une faille critique est corrigée depuis la version 22.23.4-1011).
 2. Télécharger `CruxPlan-serveur-NAS-….zip` depuis les **Releases**. Avec **File Station**, le déposer puis l'extraire dans un dossier partagé auquel personne d'autre n'a accès, par exemple `apps`. On obtient `/volume1/apps/cruxplan`.
@@ -35,8 +35,12 @@ Il faut DSM 7.2 ou plus récent. Le serveur occupe environ 100 Mo de mémoire, e
    Enregistrer, puis sélectionner la tâche et **Exécuter**. Le serveur redémarrera ensuite avec le NAS. En cas de souci, lire `data/cruxplan.log`.
 5. Sur la box, rediriger les ports 80 et 443 vers le NAS, et faire pointer `cruxplan.laurouf.com` vers la connexion.
 6. **Panneau de configuration > Sécurité > Certificat** : ajouter un certificat Let's Encrypt pour `cruxplan.laurouf.com`. Android refuse les connexions sans certificat valide.
-7. **Panneau de configuration > Portail de connexion > Avancé > Proxy inversé** : source `HTTPS`, `cruxplan.laurouf.com`, port `443` ; destination `HTTP`, `localhost`, port `8080`. Puis, dans **Sécurité > Certificat > Paramètres**, associer le certificat à cette entrée.
+7. **Panneau de configuration > Portail de connexion > Avancé > Proxy inversé** : source `HTTPS`, `cruxplan.laurouf.com`, port `443` ; destination `HTTP`, `localhost`, port `18080`. Puis, dans **Sécurité > Certificat > Paramètres**, associer le certificat à cette entrée.
 8. Vérifier que `https://cruxplan.laurouf.com/api/health` répond `{"ok":true}`, se connecter à l'appli coach et importer la banque d'exercices (`.xlsx`) depuis l'écran **Exercices**.
+
+Si `https://cruxplan.laurouf.com` affiche une page Synology « Sorry, the page you are looking for is not found », le domaine arrive bien au NAS mais pas jusqu'à CruxPlan : vérifier que le serveur tourne (`data/cruxplan.log`), puis que le port de destination du proxy inversé est celui de la ligne `PORT` de `cruxplan.conf`.
+
+Après cinq démarrages ratés de suite, le serveur reste arrêté pour ne pas occuper le NAS pour rien. La raison est dans `data/cruxplan.log`.
 
 Mise à jour : extraire le nouveau zip par-dessus l'ancien dossier, puis exécuter à nouveau la tâche. `cruxplan.conf` et `data/` ne sont pas dans le zip, ils sont donc conservés.
 
