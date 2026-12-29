@@ -220,7 +220,7 @@ test('import de la banque : titres ignorés, colonnes dans le désordre, mise à
   const r = wb.addWorksheet('RENFO')
   r.addRow(['EXERCICE', 'VIDÉO', 'OBJECTIF', 'DESCRIPTION'])
   r.addRow(['TRX', 'https://youtu.be/x', '', 'desc'])
-  const list = await parseBank(Buffer.from(await wb.xlsx.writeBuffer()))
+  const list = parseBank(Buffer.from(await wb.xlsx.writeBuffer()))
   expect(list).toHaveLength(2)
   expect(list[0]).toMatchObject({ name: 'FONDATION', zone: 'Doigts : force', material: 'Poutre', sheetUrl: 'https://example.com/f', timer: { work: 30, sets: 6, restSets: 180 } })
   expect(list[1]).toMatchObject({ videoUrl: 'https://youtu.be/x' })
