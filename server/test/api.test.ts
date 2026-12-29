@@ -1,3 +1,4 @@
+import { createVerify, generateKeyPairSync } from 'node:crypto'
 import { beforeEach, expect, test } from 'vitest'
 import ExcelJS from 'exceljs'
 import { addDays, addMonths, emptyWeekPlan, mondayOf, todayIso, type WorkoutInput } from '@cruxplan/shared'
@@ -6,6 +7,7 @@ import { hashPassword, issueToken } from '../src/auth.ts'
 import { importBank, parseBank } from '../src/bank.ts'
 import { Db } from '../src/db.ts'
 import { paymentReminders } from '../src/jobs.ts'
+import { firebase, pushPending, type PushMessage, type Send } from '../src/push.ts'
 
 let db: Db
 let app: ReturnType<typeof buildApp>
@@ -239,4 +241,89 @@ test('déplacer un exercice et copier une séance vers un autre athlète', async
   expect((await ok(coach, 'GET', `${b.url}/workouts/${id}`)).items).toHaveLength(2)
   const other = await ok(coach, 'POST', `${b.url}/workouts`, workout())
   expect((await call(coach, 'POST', `${a.url}/workouts/${w2.id}/items/${w1.items[0].id}/move`, { workoutId: other.id })).status).toBe(404)
+})
+
+test('notifications appli fermée : regroupées, au bon téléphone, coupées à la déconnexion', async () => {
+  const a = await athlete('Lea')
+  const phone = 'telephone-de-lea:0123456789'
+  await ok(a.token, 'POST', '/api/devices', { token: phone })
+  const out: (PushMessage & { token: string })[] = []
+  const send: Send = async (token, m) => { out.push({ token, ...m }); return 'sent' }
+  const noon = new Date(); noon.setHours(12, 0, 0, 0)
+  const at = (minutes: number) => new Date(noon.getTime() + minutes * 60_000)
+  const pass = async (now: Date, s = send) => { out.length = 0; await pushPending(db, s, now); return out.map(m => m.body) }
+  const stamp = () => db.run('UPDATE notifications SET at = ? WHERE pushed = 0', noon.toISOString())
+
+  await ok(coach, 'POST', `${a.url}/messages`, { text: 'Bravo : belle séance, repose ton doigt', workoutId: null })
+  stamp()
+  await expect(pushPending(db, async () => { throw new Error('panne') }, noon)).rejects.toThrow('panne')
+  expect(await pass(noon)).toEqual(['Coach t’a écrit.'])
+  expect(out[0]).toMatchObject({ token: phone, title: 'Nouveau message', data: { kind: 'message' } })
+  expect(await pass(noon)).toEqual([])
+
+  // Plusieurs séances modifiées d'affilée : une seule notification, une fois le coach au calme.
+  await publish(a.url)
+  await ok(coach, 'POST', `${a.url}/workouts`, workout())
+  await ok(coach, 'POST', `${a.url}/workouts`, workout({ title: 'Séance 2' }))
+  stamp()
+  expect(await pass(at(1))).toEqual([expect.stringContaining('Ton programme de la semaine')])
+  expect(await pass(at(3))).toEqual(['Ton coach a fait 2 changements dans ton programme.'])
+
+  // Rappel de règlement : jamais la nuit.
+  await ok(coach, 'POST', `${a.url}/payments`, { label: 'Janvier', amountCents: 6000, due: todayIso(), status: 'pending', paidAt: null })
+  paymentReminders(db)
+  stamp()
+  expect(await pass(at(11 * 60))).toEqual([])
+  expect(await pass(at(20 * 60 + 1))).toEqual([expect.stringContaining('Janvier')])
+
+  // Une notification déjà lue ou trop ancienne ne part plus.
+  await ok(coach, 'POST', `${a.url}/messages`, { text: 'lu', workoutId: null })
+  await ok(a.token, 'POST', '/api/notifications/read')
+  expect(await pass(new Date())).toEqual([])
+  await ok(coach, 'POST', `${a.url}/messages`, { text: 'vieux', workoutId: null })
+  expect(await pass(new Date(Date.now() + 25 * 3_600_000))).toEqual([])
+
+  // Le même téléphone passe à un autre compte : l'ancien ne reçoit plus rien.
+  const b = await athlete('Tom')
+  await ok(b.token, 'POST', '/api/devices', { token: phone })
+  await ok(coach, 'POST', `${a.url}/messages`, { text: 'pour Léa', workoutId: null })
+  await ok(coach, 'POST', `${b.url}/messages`, { text: 'pour Tom', workoutId: null })
+  await pass(new Date())
+  expect(out).toMatchObject([{ token: phone, data: { athleteId: String(b.id) } }])
+  await ok(b.token, 'POST', '/api/logout')
+  expect(db.all('SELECT * FROM push_devices')).toEqual([])
+
+  // Appli désinstallée : le téléphone est oublié.
+  await ok(a.token, 'POST', '/api/devices', { token: phone })
+  await ok(coach, 'POST', `${a.url}/messages`, { text: 'absent', workoutId: null })
+  await pushPending(db, async () => 'gone')
+  expect(db.all('SELECT * FROM push_devices')).toEqual([])
+  expect((await call(a.token, 'POST', '/api/devices', { token: 'x y' })).status).toBe(400)
+})
+
+test('Firebase : jeton signé réutilisé, réponses interprétées', async () => {
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } })
+  const answers: [number, unknown][] = []
+  let logins = 0
+  const request = (async (url: string, init: RequestInit) => {
+    if (url.includes('oauth2')) {
+      logins++
+      const [h, p, s] = (init.body as URLSearchParams).get('assertion')!.split('.') as [string, string, string]
+      expect(createVerify('RSA-SHA256').update(`${h}.${p}`).verify(publicKey, s, 'base64url')).toBe(true)
+      return Response.json({ access_token: 'acces', expires_in: 3600 })
+    }
+    expect(url).toBe('https://fcm.googleapis.com/v1/projects/essai/messages:send')
+    expect(init.headers).toMatchObject({ Authorization: 'Bearer acces' })
+    const [status, body] = answers.shift()!
+    return Response.json(body, { status })
+  }) as typeof fetch
+  const send = firebase({ project_id: 'essai', client_email: 'x@essai', private_key: privateKey }, () => {}, request)
+  const m = { title: 't', body: 'b', tag: 'g', data: {} }
+  const error = (code: string) => ({ error: { status: 'X', message: '', details: [{ errorCode: code }] } })
+  answers.push([200, { name: 'ok' }], [404, error('UNREGISTERED')], [400, error('INVALID_ARGUMENT')], [503, error('UNAVAILABLE')])
+  expect(await send('a', m)).toBe('sent')
+  expect(await send('a', m)).toBe('gone')
+  expect(await send('a', m)).toBe('rejected')
+  await expect(send('a', m)).rejects.toThrow('503')
+  expect(logins).toBe(1)
 })

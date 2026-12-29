@@ -139,6 +139,6 @@ export function createNextPayment(db: Db, p: { athlete_id: number; due: string }
 }
 
 export function notify(db: Db, userId: number, kind: string, text: string, ref: { athleteId?: number; workoutId?: number; dedupe?: string } = {}) {
-  db.run('INSERT INTO notifications (user_id, kind, text, athlete_id, workout_id, at, dedupe) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
+  db.run('INSERT INTO notifications (user_id, kind, text, athlete_id, workout_id, at, dedupe, pushed) VALUES (?, ?, ?, ?, ?, ?, ?, 0) ON CONFLICT DO NOTHING',
     userId, kind, text, ref.athleteId ?? null, ref.workoutId ?? null, new Date().toISOString(), ref.dedupe ?? null)
 }

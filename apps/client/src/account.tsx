@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Athlete, Payment } from '@cruxplan/shared'
-import { Check, Empty, Events, Head, Loading, PasswordForm, PaymentRow, ProfileForm, toast, useQuery } from '@cruxplan/ui'
+import { Check, Empty, Events, Head, Loading, PasswordForm, PaymentRow, ProfileForm, PushBlocked, toast, useQuery } from '@cruxplan/ui'
 import { remindersOn, setReminders } from './reminders.ts'
 
 const TABS = [['', 'Profil'], ['agenda', 'Agenda'], ['reglements', 'Règlements'], ['reglages', 'Réglages']] as const
@@ -13,6 +13,7 @@ export function Account({ athlete, tab, logout }: { athlete: Athlete; tab: strin
     {tab === 'agenda' && <Events athleteId={athlete.id} />}
     {tab === 'reglements' && <Payments id={athlete.id} />}
     {tab === 'reglages' && <>
+      <PushBlocked app="CruxPlan" />
       <section className="card"><h2>Rappels de séance</h2><Check label="Me rappeler mes séances prévues sur ce téléphone" checked={on} onChange={async v => {
         const ok = await setReminders(v)
         setOn(v && ok)

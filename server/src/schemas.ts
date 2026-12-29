@@ -82,6 +82,7 @@ export const test = z.object({
   custom: z.array(z.object({ label: short, value: short, unit: short })).max(40),
 })
 export const message = z.object({ text: long.min(1), workoutId: id.nullable() })
+export const device = z.object({ token: z.string().regex(/^[\w:.-]{20,1000}$/) })
 export const comment = z.object({ text: long })
 export const payment = z.object({
   label: short.min(1), amountCents: z.number().int().min(0).max(10_000_000), due: date, status: z.enum(['paid', 'pending', 'check']), paidAt: date.nullable(),

@@ -5,6 +5,8 @@ cruxplan.conf
 data/
 *.keystore
 *.jks
+google-services.json
+*firebase*.json
 *.xlsx
 *.docx
 *.sqlite*

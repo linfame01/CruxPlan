@@ -5,6 +5,7 @@ import type { Role } from '@cruxplan/shared'
 import { api, clearSession, flushOutbox, hasSession, setOnExpired, type Me } from './api.ts'
 import { Loading, toast, Toaster } from './components.tsx'
 import { goBack, refresh, useQuery, useRoute } from './hooks.ts'
+import { stopPush } from './push.tsx'
 import { Login } from './views.tsx'
 import './styles.css'
 
@@ -29,7 +30,7 @@ export function mount(role: Role, App: ComponentType<{ me: Me; logout: () => voi
   function Root() {
     const [signedIn, setSignedIn] = useState(hasSession())
     const { data: me, error } = useQuery<Me>(signedIn ? '/me' : null)
-    const leave = () => { clearSession(); setSignedIn(false); location.hash = '/' }
+    const leave = () => { stopPush(); clearSession(); setSignedIn(false); location.hash = '/' }
     useEffect(() => {
       setOnExpired(leave)
       const sync = async () => { if (await flushOutbox()) toast('Tes saisies hors ligne sont envoyées'); refresh() }

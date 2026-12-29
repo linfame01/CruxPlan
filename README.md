@@ -54,6 +54,18 @@ Pour restaurer : `sh cruxplan.sh stop`, remplacer `data/cruxplan.sqlite` par la 
 
 GitHub, onglet **Actions**, **Publier les APK**, **Run workflow**. Les deux APK et le zip du serveur arrivent dans les **Releases**. Les APK se connectent à `https://cruxplan.laurouf.com` ; l'adresse se change dans `.github/workflows/release-apk.yml` (`VITE_API_URL`).
 
+### Notifications appli fermée
+
+Android ne laisse qu'un service de Google, Firebase Cloud Messaging, réveiller une appli fermée. Il est gratuit. Sans cette configuration, tout fonctionne, mais les notifications n'apparaissent qu'à l'ouverture de l'appli (les rappels de séance, programmés sur le téléphone, ne sont pas concernés). À faire une seule fois :
+
+1. Sur [console.firebase.google.com](https://console.firebase.google.com), créer un projet `CruxPlan`. Google Analytics est inutile.
+2. Dans le projet, ajouter une application **Android** avec le nom de package `com.laurouf.cruxplan`, puis une seconde avec `com.laurouf.cruxplan.coach`. Ignorer les étapes de code proposées.
+3. **Paramètres du projet > Général** : télécharger `google-services.json` **après** avoir ajouté les deux applis. L'ouvrir avec le Bloc-notes, tout copier, et le coller dans un secret GitHub nommé `GOOGLE_SERVICES_JSON` (**Settings > Secrets and variables > Actions**).
+4. **Paramètres du projet > Comptes de service > Générer une nouvelle clé privée**. Déposer le fichier `.json` obtenu dans le dossier `data/` de CruxPlan sur le NAS, sans le renommer. Cette clé est secrète : ne l'envoyer à personne et ne jamais la mettre dans le dépôt.
+5. Publier une nouvelle version, installer le zip du serveur puis les deux APK. `data/cruxplan.log` doit indiquer « Notifications appli fermée : actives ».
+
+Google reçoit le titre et le texte des notifications, dont le nom de l'athlète et celui de la séance. Le contenu des messages n'est pas transmis : la notification dit seulement qui a écrit.
+
 ### Clé de signature
 
 Android n'accepte une mise à jour que si elle est signée avec la même clé que la version installée. Sans clé enregistrée, chaque release utilise une clé provisoire et il faut désinstaller l'appli avant d'installer la suivante. À faire une seule fois, avant de distribuer l'appli :
@@ -77,7 +89,6 @@ npm test && npm run typecheck
 
 ## Pas encore fait
 
-- Notifications quand l'appli est fermée : seuls les rappels de séance fonctionnent ainsi. Les autres notifications apparaissent à l'ouverture.
 - Paiement en ligne : le coach marque lui-même les règlements reçus.
 - Reprise des anciennes feuilles de route Excel des athlètes.
 
