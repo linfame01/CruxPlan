@@ -50,6 +50,7 @@ L'athlète règle ses échéances depuis l'appli, sur la page de paiement de [St
 
 1. Le coach crée son compte Stripe et l'active (identité, IBAN).
 2. Dans **Paramètres > Moyens de paiement**, choisir ceux à proposer. Le prélèvement SEPA coûte 0,35 €, une carte européenne standard 1,5 % + 0,25 € ([tarifs](https://stripe.com/fr/pricing), relevés en décembre 2026).
+   - **PayPal** s'active au même endroit : **PayPal > Activer**, choisir où arrive l'argent (solde Stripe conseillé), puis relier un compte PayPal professionnel existant ou en créer un. Il apparaît alors sur la page de paiement, sans rien changer sur le NAS. Stripe ajoute 0,2 % + 0,10 € aux [frais de PayPal](https://www.paypal.com/fr/business/paypal-business-fees).
 3. Dans **Développeurs > Clés API**, créer une clé limitée à deux droits : **Checkout Sessions** en écriture et **PaymentIntents** en lecture. Commencer par une clé de test.
 4. Dans `cruxplan.conf`, ajouter `STRIPE_KEY="la clé"`, puis exécuter à nouveau la tâche du Planificateur.
 5. L'écran **Règlements** du coach affiche « mode test ». Payer un règlement avec la carte `4242 4242 4242 4242`, une date future et trois chiffres au choix. Quand tout va bien, remplacer la clé par la vraie.

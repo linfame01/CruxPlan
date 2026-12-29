@@ -39,6 +39,7 @@ export function createStripe(key: string, http: typeof fetch = fetch): Stripe {
   }
   return {
     mode: /^(sk|rk)_live_/.test(key) ? 'live' : 'test',
+    // Sans liste de moyens de paiement : Stripe propose ceux que le coach a activés chez lui (carte, PayPal, SEPA…).
     create: async p => (await call('POST', '', {
       mode: 'payment', locale: 'fr', success_url: p.returnUrl, cancel_url: p.returnUrl, customer_email: p.email,
       client_reference_id: String(p.paymentId), 'metadata[payment_id]': String(p.paymentId),

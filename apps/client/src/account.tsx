@@ -32,6 +32,6 @@ function Payments({ id }: { id: number }) {
     location.href = url
   })
   if (!data) return <Loading error={error} />
-  return data.length ? <>{data.some(p => p.payable) && <p className="small muted">Le paiement se fait sur la page sécurisée de Stripe. Ton coach et l’appli ne voient jamais ton numéro de carte.</p>}
+  return data.length ? <>{data.some(p => p.payable) && <p className="small muted">Tu choisis ton moyen de paiement (carte, PayPal ou autre, selon ce que ton coach accepte) sur la page sécurisée de Stripe. Ton coach et l’appli ne voient jamais ton numéro de carte.</p>}
     <div className="rows">{data.map(p => <PaymentRow key={p.id} p={p} action={p.payable && <button className="btn primary" disabled={busy} aria-label={`Payer ${p.label}`} onClick={() => pay(p)}>Payer</button>} />)}</div></> : <Empty>Aucun règlement enregistré.</Empty>
 }

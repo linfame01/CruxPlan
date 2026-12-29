@@ -299,6 +299,8 @@ test('paiement en ligne confirmé : payé une seule fois, coach prévenu, éché
   const { fake, a, p, list, pay } = await payable()
   await pay(true)
   expect(fake.last().form).toMatchObject({ mode: 'payment', customer_email: 'a@example.com', 'line_items[0][price_data][currency]': 'eur', 'line_items[0][price_data][unit_amount]': '9000' })
+  // Aucun filtre : sinon PayPal ou SEPA, activés par le coach dans Stripe, n'apparaîtraient pas.
+  expect(Object.keys(fake.last().form).filter(k => k.includes('payment_method'))).toEqual([])
   expect(fake.last().form.success_url).toMatch(/\/paiement\/retour$/)
   expect((await list())[0]).toMatchObject({ status: 'overdue', online: null, payable: true })
   Object.assign(fake.last(), paidOnline)
