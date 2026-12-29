@@ -13,13 +13,13 @@ void Native.addListener('backButton', ({ canGoBack }) => (canGoBack ? history.ba
 const hrefFor = (n: Notification) => (n.kind === 'message' ? '#/messages' : n.kind === 'payment' ? '#/compte/reglements' : '#/')
 
 function App({ me, logout }: { me: Me; logout: () => void }) {
-  const [page, a, b] = useRoute()
+  const [page, a, b, c] = useRoute()
   const athlete = me.athlete!
   const { data: notes } = useQuery<Notification[]>('/notifications')
   const unread = notes?.filter(n => !n.read) ?? []
   useReminders(athlete.id)
   const screen = () => {
-    if (page === 'seance' && b) return <WorkoutPage key={b} athleteId={athlete.id} id={Number(b)} me={athlete.id} />
+    if (page === 'seance' && b) return <WorkoutPage key={b} athleteId={athlete.id} id={Number(b)} me={athlete.id} step={Number(c) || undefined} />
     if (page === 'suivi') return <div className="page"><Head title="Suivi" /><nav className="tabs" aria-label="Rubriques">
       {[['', 'Charge et progression'], ['tests', 'Tests']].map(([k, l]) => <a key={k} href={`#/suivi/${k}`} aria-current={(a ?? '') === k ? 'page' : undefined}>{l}</a>)}</nav>
       {a === 'tests' ? <Tests athlete={athlete} role="athlete" /> : <Analysis athleteId={athlete.id} />}</div>
