@@ -37,6 +37,11 @@ export const profile = z.object({
   fields: z.record(z.string().max(40), z.string().max(4000)), equipment: z.array(short).max(60), availability: z.array(short).max(28),
 })
 
+/** Reprise d'une feuille de route : dates corrigées et éléments écartés par le coach, par clé (« S5-2 », « TEST 1 »). */
+export const roadmapChoices = z.object({
+  dates: z.record(z.string().max(20), date).default({}), skip: z.array(z.string().max(20)).max(500).default([]),
+})
+
 export const weekPlan = z.object({
   published: z.boolean(), phase: short, cycle: short, microcycle: short, milestone: short, focus: long,
   dominants: z.array(short).length(7), instructions: long, vigilance: long, review: long,
@@ -87,7 +92,3 @@ export const payment = z.object({
   label: short.min(1), amountCents: z.number().int().min(0).max(10_000_000), due: date, status: z.enum(['paid', 'pending', 'check']), paidAt: date.nullable(),
 })
 export const range = z.object({ from: date, to: date })
-/** Reprise d'une feuille de route : dates corrigées et éléments écartés par le coach, par clé (« S5-2 », « TEST 1 »). */
-export const roadmapChoices = z.object({
-  dates: z.record(z.string().max(20), date).default({}), skip: z.array(z.string().max(20)).max(500).default([]),
-})
