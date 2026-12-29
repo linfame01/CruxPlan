@@ -288,6 +288,34 @@ export interface TestInput {
 }
 export interface TestSession extends TestInput { id: number }
 
+// --- Reprise d'une feuille de route Excel ----------------------------------------
+
+export interface RoadmapSession {
+  /** « S5-2 » : semaine S5, séance 2. */
+  key: string
+  title: string
+  date: string
+  slot: Slot
+  exercises: string[]
+  withFeedback: boolean
+  /** Faux quand la feuille ne dit pas quel jour : la date est alors une proposition. */
+  dated: boolean
+}
+export interface RoadmapWeek { label: string; monday: string; published: boolean; exists: boolean; sessions: RoadmapSession[] }
+export interface RoadmapTest { key: string; date: string; dated: boolean; results: number; exists: boolean }
+export interface RoadmapPreview {
+  athleteName: string
+  sameName: boolean
+  weeks: RoadmapWeek[]
+  /** Semaines dont seul le cycle ou la dominante est prévu. */
+  plannedOnly: number
+  tests: RoadmapTest[]
+  profileFields: number
+  events: number
+  warnings: string[]
+}
+export interface RoadmapResult { weeks: number; workouts: number; tests: number; events: number; profileFields: number }
+
 // --- Échanges et administration ------------------------------------------------
 
 export interface Message {

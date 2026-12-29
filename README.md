@@ -23,7 +23,7 @@ Ces droits sont vérifiés par le serveur. Le prévu et le réalisé sont stock�
 
 ## Installer le serveur sur le NAS (Synology DS220j, sans Docker)
 
-Il faut DSM 7.2 ou plus récent. Le serveur occupe environ 70 Mo de mémoire au démarrage et jusqu'à 135 Mo à l'usage, import de la banque d'exercices compris. Dans le Moniteur de ressources, il apparaît sous le nom `node`.
+Il faut DSM 7.2 ou plus récent. Le serveur occupe environ 70 Mo de mémoire au démarrage et jusqu'à 145 Mo à l'usage, imports Excel compris. Dans le Moniteur de ressources, il apparaît sous le nom `node`.
 
 1. **Centre de paquets** : installer **Node.js v22** et le garder à jour (une faille critique est corrigée depuis la version 22.23.4-1011).
 2. Télécharger `CruxPlan-serveur-NAS-….zip` depuis les **Releases**. Avec **File Station**, le déposer puis l'extraire dans un dossier partagé auquel personne d'autre n'a accès, par exemple `apps`. On obtient `/volume1/apps/cruxplan`.
@@ -121,6 +121,17 @@ base64 < ~/cruxplan.jks | tr -d '\n'
 
 La release suivante sera signée avec cette clé. Les versions déjà installées avec une clé provisoire sont à désinstaller une dernière fois.
 
+## Reprendre une ancienne feuille de route Excel
+
+Dans l'appli coach : créer l'athlète, ouvrir sa fiche, onglet **Profil**, puis **Choisir le fichier** sous « Ancienne feuille de route ». Un aperçu montre ce qui sera repris ; rien n'est enregistré avant validation.
+
+- Repris : semaines et séances, consignes, retours et commentaires, fiche athlète, tests, agenda, planification à venir.
+- L'import ne remplace jamais ce qui est déjà dans l'appli : une semaine qui a déjà des séances est laissée telle quelle. L'athlète ne reçoit aucune notification.
+- Une séance sans jour dans la feuille, ou un test sans date, reçoit une date proposée, à vérifier dans l'aperçu.
+- Une séance dont au moins un exercice a un retour est marquée « Réalisée » si le bilan n'est pas rempli.
+- Importer la banque d'exercices avant : les exercices de même nom y sont alors reliés.
+- Non repris : les règlements, car la feuille n'indique pas les montants.
+
 ## Développer
 
 ```sh
@@ -134,6 +145,5 @@ npm test && npm run typecheck
 ## Pas encore fait
 
 - Prélèvement automatique à chaque échéance : l'athlète doit payer chaque règlement lui-même.
-- Reprise des anciennes feuilles de route Excel des athlètes.
 
 Ce dépôt est public : ne jamais y déposer de données d'athlètes, la banque d'exercices ou la clé de signature.

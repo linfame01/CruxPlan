@@ -26,3 +26,7 @@
   .day { min-height: 320px; padding: 4px 6px 8px; }
   .workout a { font-size: .92rem; }
 }
+
+/* Aperçu d'une feuille de route : séance à gauche, date corrigeable à droite. */
+.import-entry { display: grid; grid-template-columns: minmax(0, 1fr) 10rem; gap: 4px 12px; align-items: center; }
+.import-entry .badge { grid-column: 1 / -1; justify-self: start; }

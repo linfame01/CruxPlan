@@ -4,6 +4,7 @@ import type { Athlete, Synthesis } from '@cruxplan/shared'
 import { Analysis, api, Area, Check, Empty, Events, go, Head, Loading, Messages, ProfileForm, Sheet, Tests, Text, toast, useAction, useQuery } from '@cruxplan/ui'
 import { AthletePayments } from './finance.tsx'
 import { Planning } from './planning.tsx'
+import { RoadmapImport } from './roadmap.tsx'
 
 export function Athletes() {
   const { data, error } = useQuery<Athlete[]>('/athletes')
@@ -92,6 +93,7 @@ function Profile({ athlete: a }: { athlete: Athlete }) {
       <div className="row"><button className="btn primary" disabled={busy || !dirty} onClick={() => run(() => api('PATCH', `/athletes/${a.id}`, body), 'Fiche enregistrée')}>Enregistrer</button>
         <button className="btn" disabled={busy} onClick={() => run(async () => setInvite({ id: a.id, name: a.name, email: a.email, code: (await api('POST', `/athletes/${a.id}/code`)).code }))}><KeyRound />{a.activated ? 'Réinitialiser son mot de passe' : 'Nouveau code de connexion'}</button></div>
     </section>
+    <RoadmapImport athlete={a} />
     <ProfileForm athlete={a} />
     {invite && <InviteSheet invite={invite} onClose={() => setInvite(null)} />}
   </div>
