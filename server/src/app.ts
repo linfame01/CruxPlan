@@ -10,6 +10,7 @@ import {
 import { checkPassword, hashPassword, issueCode, issueToken, normalizeCode, sha, userFromToken } from './auth.ts'
 import { importBank, parseBank } from './bank.ts'
 import type { Db } from './db.ts'
+import { importRoadmap, parseRoadmap, previewRoadmap } from './roadmap.ts'
 import * as S from './schemas.ts'
 import {
   ApiError, asTemplate, athleteRow, createNextPayment, getMoves, getPayments, getWeek, getWorkouts, insertWorkout, isPublished,
@@ -224,6 +225,29 @@ export function buildApp(db: Db, opts: { logger?: boolean } = {}) {
       one.put('/profile', async req => {
         db.run('UPDATE athletes SET profile = ? WHERE user_id = ?', JSON.stringify(parse(S.profile, req.body)), aid(req))
         return { ok: true }
+      })
+
+      // Reprise d'une feuille de route Excel : d'abord un aperçu, puis le même fichier avec les choix du coach
+      const roadmap = async (req: FastifyRequest) => {
+        const file = await req.file()
+        if (!file) throw new ApiError(400, 'Aucun fichier reçu')
+        const data = await file.toBuffer()
+        const field = file.fields.choices
+        const choices = field && 'value' in field ? String(field.value) : '{}'
+        let r
+        try { r = parseRoadmap(data, todayIso()) } catch (e) { app.log.warn(e); throw new ApiError(400, 'Ce fichier n’est pas un classeur Excel lisible') }
+        if (!r) throw new ApiError(400, 'Ce classeur n’est pas une feuille de route : les onglets attendus (ATHLETE, PLANNIF, S1…) sont absents')
+        return { r, choices }
+      }
+      one.post('/roadmap/preview', { preHandler: coachOnly }, async req => {
+        const { r } = await roadmap(req)
+        return previewRoadmap(db, aid(req), db.get('SELECT name FROM users WHERE id = ?', aid(req))!.name, r)
+      })
+      one.post('/roadmap/import', { preHandler: coachOnly }, async req => {
+        const { r, choices } = await roadmap(req)
+        let json: unknown
+        try { json = JSON.parse(choices) } catch { throw new ApiError(400, 'Requête invalide') }
+        return importRoadmap(db, aid(req), r, parse(S.roadmapChoices, json))
       })
 
       // Semaines : deux moitiés, deux auteurs

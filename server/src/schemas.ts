@@ -87,3 +87,7 @@ export const payment = z.object({
   label: short.min(1), amountCents: z.number().int().min(0).max(10_000_000), due: date, status: z.enum(['paid', 'pending', 'check']), paidAt: date.nullable(),
 })
 export const range = z.object({ from: date, to: date })
+/** Reprise d'une feuille de route : dates corrigées et éléments écartés par le coach, par clé (« S5-2 », « TEST 1 »). */
+export const roadmapChoices = z.object({
+  dates: z.record(z.string().max(20), date).default({}), skip: z.array(z.string().max(20)).max(500).default([]),
+})
