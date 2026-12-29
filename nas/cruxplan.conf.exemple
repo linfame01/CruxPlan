@@ -9,3 +9,7 @@ COACH_PASSWORD=""
 HOST=127.0.0.1
 PORT=18080
 TZ=Europe/Paris
+
+# Paiement en ligne (facultatif) : clé Stripe, voir le README. Vide = désactivé.
+# Elle donne accès aux paiements du coach : ne jamais la partager ni la mettre sur GitHub.
+STRIPE_KEY=""

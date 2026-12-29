@@ -10,7 +10,7 @@ const KEEP_BACKUPS = 14
 export function paymentReminders(db: Db, today = todayIso()) {
   const rows = db.all(
     `SELECT p.id, p.due, p.label, p.athlete_id, a.coach_id, u.name FROM payments p JOIN athletes a ON a.user_id = p.athlete_id
-     JOIN users u ON u.id = p.athlete_id WHERE p.status = 'pending' AND u.active = 1 AND p.due <= ?`, addDays(today, 3))
+     JOIN users u ON u.id = p.athlete_id WHERE p.status = 'pending' AND p.checkout_state IS NOT 'processing' AND u.active = 1 AND p.due <= ?`, addDays(today, 3))
   for (const p of rows) {
     const due = formatDate(p.due)
     if (p.due >= today) notify(db, p.athlete_id, 'payment', `Règlement « ${p.label} » à effectuer avant le ${due}.`, { dedupe: `pay-soon-${p.id}` })

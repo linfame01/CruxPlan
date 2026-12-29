@@ -12,6 +12,9 @@ void Native.addListener('backButton', ({ canGoBack }) => (canGoBack ? history.ba
 
 const hrefFor = (n: Notification) => (n.kind === 'message' ? '#/messages' : n.kind === 'payment' ? '#/compte/reglements' : '#/')
 
+// Lien « Ouvrir CruxPlan » de la page affichée après un paiement.
+void Native.addListener('appUrlOpen', ({ url }) => { if (url.startsWith('cruxplan://reglements')) location.hash = '/compte/reglements' }).catch(() => {})
+
 function App({ me, logout }: { me: Me; logout: () => void }) {
   const [page, a, b, c] = useRoute()
   const athlete = me.athlete!

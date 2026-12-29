@@ -303,7 +303,14 @@ export const PAYMENT_LABELS: Record<PaymentStatus, string> = { paid: 'Payé', pe
 export interface PaymentInput { label: string; amountCents: number; due: string; status: 'paid' | 'pending' | 'check'; paidAt: string | null }
 export interface Payment extends Omit<PaymentInput, 'status'> {
   id: number; athleteId: number; athleteName: string; status: PaymentStatus
+  /** Paiement en ligne : la banque doit encore confirmer, ou argent reçu. */
+  online: 'processing' | 'paid' | null
+  /** L'athlète peut le régler en ligne maintenant. */
+  payable: boolean
 }
+export type OnlinePayments = 'off' | 'test' | 'live'
+
+export const euros = (cents: number) => (cents / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })
 
 export interface Dashboard {
   today: { athleteId: number; athleteName: string; workoutId: number; title: string; slot: string; status: WorkoutStatus | null }[]

@@ -44,6 +44,18 @@ Après cinq démarrages ratés de suite, le serveur reste arrêté pour ne pas o
 
 Mise à jour : extraire le nouveau zip par-dessus l'ancien dossier, puis exécuter à nouveau la tâche. `cruxplan.conf` et `data/` ne sont pas dans le zip, ils sont donc conservés.
 
+### Paiement en ligne (facultatif)
+
+L'athlète règle ses échéances depuis l'appli, sur la page de paiement de [Stripe](https://stripe.com/fr). L'argent arrive sur le compte Stripe du coach. Le règlement passe à « payé », le coach est prévenu et l'échéance suivante est créée. Sans clé, rien ne change : le coach marque les règlements lui-même.
+
+1. Le coach crée son compte Stripe et l'active (identité, IBAN).
+2. Dans **Paramètres > Moyens de paiement**, choisir ceux à proposer. Le prélèvement SEPA coûte 0,35 €, une carte européenne standard 1,5 % + 0,25 € ([tarifs](https://stripe.com/fr/pricing), relevés en décembre 2026).
+3. Dans **Développeurs > Clés API**, créer une clé limitée à deux droits : **Checkout Sessions** en écriture et **PaymentIntents** en lecture. Commencer par une clé de test.
+4. Dans `cruxplan.conf`, ajouter `STRIPE_KEY="la clé"`, puis exécuter à nouveau la tâche du Planificateur.
+5. L'écran **Règlements** du coach affiche « mode test ». Payer un règlement avec la carte `4242 4242 4242 4242`, une date future et trois chiffres au choix. Quand tout va bien, remplacer la clé par la vraie.
+
+Le serveur interroge Stripe à l'affichage des règlements et toutes les cinq minutes : aucun webhook à configurer. Un prélèvement SEPA reste « en cours » plusieurs jours. Les remboursements et les contestations se gèrent dans Stripe et ne sont pas reportés dans CruxPlan.
+
 ### Données et sauvegardes
 
 Tout est dans `data/`. Une copie de la base est faite chaque jour dans `data/sauvegardes/` et les 14 dernières sont gardées. Inclure ce dossier dans une sauvegarde vers un autre support (Hyper Backup, par exemple).
@@ -78,7 +90,7 @@ npm test && npm run typecheck
 ## Pas encore fait
 
 - Notifications quand l'appli est fermée : seuls les rappels de séance fonctionnent ainsi. Les autres notifications apparaissent à l'ouverture.
-- Paiement en ligne : le coach marque lui-même les règlements reçus.
+- Prélèvement automatique à chaque échéance : l'athlète doit payer chaque règlement lui-même.
 - Reprise des anciennes feuilles de route Excel des athlètes.
 
 Ce dépôt est public : ne jamais y déposer de données d'athlètes, la banque d'exercices ou la clé de signature.

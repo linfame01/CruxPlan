@@ -53,6 +53,11 @@ const MIGRATIONS = [
   CREATE TABLE payments (id INTEGER PRIMARY KEY, athlete_id INTEGER NOT NULL REFERENCES athletes ON DELETE CASCADE,
     label TEXT NOT NULL, amount_cents INTEGER NOT NULL, due TEXT NOT NULL, status TEXT NOT NULL, paid_at TEXT);
   `,
+  // Paiement en ligne : session Stripe et son état (voir checkout.ts).
+  `
+  ALTER TABLE payments ADD COLUMN checkout_id TEXT;
+  ALTER TABLE payments ADD COLUMN checkout_state TEXT;
+  `,
 ]
 
 export type Row = Record<string, any>

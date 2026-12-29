@@ -87,3 +87,4 @@ export const payment = z.object({
   label: short.min(1), amountCents: z.number().int().min(0).max(10_000_000), due: date, status: z.enum(['paid', 'pending', 'check']), paidAt: date.nullable(),
 })
 export const range = z.object({ from: date, to: date })
+export const checkout = z.object({ native: z.boolean() })

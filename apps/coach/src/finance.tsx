@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
-import { formatDate, PAYMENT_LABELS, PLANS, todayIso, type Athlete, type Payment, type PaymentInput, type PlanKind } from '@cruxplan/shared'
+import { formatDate, PAYMENT_LABELS, PLANS, todayIso, type Athlete, type OnlinePayments, type Payment, type PaymentInput, type PlanKind } from '@cruxplan/shared'
 import { api, Choice, Columns, Empty, euros, go, Head, Loading, Num, PaymentRow, Select, Sheet, Text, useAction, useQuery } from '@cruxplan/ui'
 
 const months = (n: number) => {
@@ -10,6 +10,7 @@ const months = (n: number) => {
 
 export function Finance() {
   const { data, error } = useQuery<Payment[]>('/payments')
+  const { data: online } = useQuery<{ mode: OnlinePayments }>('/payments/online')
   const [filter, setFilter] = useState('')
   if (!data) return <div className="page"><Head title="Règlements" /><Loading error={error} /></div>
   const sum = (s: Payment['status'][]) => data.filter(p => s.includes(p.status)).reduce((t, p) => t + p.amountCents, 0)
@@ -19,6 +20,11 @@ export function Finance() {
   return (
     <div className="page">
       <Head title="Règlements" />
+      {online && <p className={online.mode === 'test' ? 'notice' : 'small muted'}>{{
+        off: 'Paiement en ligne désactivé : tu marques toi-même les règlements reçus.',
+        test: 'Paiement en ligne en mode test : aucun vrai argent n’est débité.',
+        live: 'Paiement en ligne activé : un règlement payé dans l’appli passe à « payé » tout seul.',
+      }[online.mode]}</p>}
       <div className="stats">
         <div className="card stat"><span className="small muted">Reçu ce mois-ci</span><b className="num">{euros(received.at(-1)! * 100)}</b></div>
         <div className="card stat"><span className="small muted">En attente</span><b className="num">{euros(sum(['pending', 'check']))}</b></div>

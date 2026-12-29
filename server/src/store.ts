@@ -115,15 +115,20 @@ export function getMoves(db: Db, where: string, ...args: (string | number)[]): M
   }))
 }
 
+/** Stripe refuse les montants inférieurs à 0,50 €. */
+export const MIN_ONLINE_CENTS = 50
+
 /** « En retard » n'est jamais enregistré : c'est un paiement en attente dont l'échéance est passée. */
-export function getPayments(db: Db, where: string, ...args: (string | number)[]): Payment[] {
+export function getPayments(db: Db, online: boolean, where: string, ...args: (string | number)[]): Payment[] {
   const today = todayIso()
   return db.all(
     `SELECT p.*, u.name FROM payments p JOIN users u ON u.id = p.athlete_id JOIN athletes a ON a.user_id = p.athlete_id
      WHERE ${where} ORDER BY p.due DESC, p.id DESC`, ...args,
   ).map(r => ({
     id: r.id, athleteId: r.athlete_id, athleteName: r.name, label: r.label, amountCents: r.amount_cents, due: r.due,
-    paidAt: r.paid_at, status: r.status === 'pending' && r.due < today ? 'overdue' : r.status,
+    paidAt: r.paid_at, status: r.status === 'pending' && r.due < today && r.checkout_state !== 'processing' ? 'overdue' : r.status,
+    online: r.checkout_state === 'open' ? null : r.checkout_state,
+    payable: online && r.status === 'pending' && r.checkout_state !== 'processing' && r.amount_cents >= MIN_ONLINE_CENTS,
   }))
 }
 
