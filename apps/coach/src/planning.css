@@ -1,5 +1,5 @@
 .week { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
-.day { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 10px 10px; display: grid; gap: 8px; align-content: start; grid-template-columns: minmax(0, 1fr); }
+.day { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 6px 10px 10px; display: grid; gap: 8px; align-content: start; grid-template-columns: minmax(0, 1fr); }
 .day.today { border-color: var(--accent); }
 .day.over, .workout.over { outline: 2px dashed var(--accent); outline-offset: -2px; }
 .day header { display: grid; gap: 4px; justify-items: start; }
