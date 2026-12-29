@@ -121,10 +121,11 @@ base64 < ~/cruxplan.jks | tr -d '\n'
 
 La release suivante sera signée avec cette clé. Les versions déjà installées avec une clé provisoire sont à désinstaller une dernière fois.
 
-## Reprendre une ancienne feuille de route Excel
+## Reprendre une ancienne feuille de route (Excel ou Google Sheets)
 
-Dans l'appli coach : créer l'athlète, ouvrir sa fiche, onglet **Profil**, puis **Choisir le fichier** sous « Ancienne feuille de route ». Un aperçu montre ce qui sera repris ; rien n'est enregistré avant validation.
+Dans l'appli coach : créer l'athlète, ouvrir sa fiche, onglet **Profil**, puis, sous « Ancienne feuille de route », choisir un fichier Excel ou coller un lien Google Sheets. Un aperçu montre ce qui sera repris ; rien n'est enregistré avant validation.
 
+- Lien Google Sheets : dans Google Sheets, **Partager > Accès général > Tous les utilisateurs disposant du lien**, à retirer après l'import. Le NAS télécharge la feuille chez Google. Sans partager : **Fichier > Télécharger > Microsoft Excel**, puis importer ce fichier. La banque d'exercices s'importe des deux mêmes façons.
 - Repris : semaines et séances, consignes, retours et commentaires, fiche athlète, tests, agenda, planification à venir.
 - L'import ne remplace jamais ce qui est déjà dans l'appli : une semaine qui a déjà des séances est laissée telle quelle. L'athlète ne reçoit aucune notification.
 - Une séance sans jour dans la feuille, ou un test sans date, reçoit une date proposée, à vérifier dans l'aperçu.

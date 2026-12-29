@@ -11,6 +11,7 @@ import { checkPassword, hashPassword, issueCode, issueToken, normalizeCode, sha,
 import { importBank, parseBank } from './bank.ts'
 import { closeCheckout, closeOpen, exclusive, getSettings, openCheckout, removeKey, RETURN_PAGE, saveSettings, stripeOf, syncCheckouts } from './checkout.ts'
 import type { Db } from './db.ts'
+import { downloadSheet } from './google-sheet.ts'
 import { importRoadmap, parseRoadmap, previewRoadmap } from './roadmap.ts'
 import * as S from './schemas.ts'
 import {
@@ -165,6 +166,9 @@ export function buildApp(db: Db, opts: { logger?: boolean; http?: typeof fetch }
         })
         return { athlete: rowToAthlete(athleteRow(db, id)!, true), code: issueCode(db, id) }
       })
+      // L'appli reçoit le classeur puis l'importe comme un fichier Excel : un navigateur ne peut pas le demander lui-même à Google.
+      coach.post('/api/google-sheet', strict, async (req, reply) =>
+        reply.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(await downloadSheet(parse(S.googleSheet, req.body).link)))
       coach.get('/api/moves', async req => getMoves(db, "a.coach_id = ? AND m.status = 'pending'", req.user.id))
       coach.post('/api/moves/:id/decision', async req => {
         const { accept } = parse(S.moveDecision, req.body)

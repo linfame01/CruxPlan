@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Archive, Check, FileUp, Plus, Video } from 'lucide-react'
 import { CATEGORIES, guessTimer, normalizeName, type Exercise } from '@cruxplan/shared'
 import { api, Area, CATEGORY_LABEL, Empty, Head, Loading, Select, Sheet, Swatch, Text, toast, useAction, useQuery } from '@cruxplan/ui'
 import { TimerEditor } from './timer-editor.tsx'
+import { WorkbookPicker } from './workbook-picker.tsx'
 
 const blank: Omit<Exercise, 'id'> = { category: 'DOIGT', name: '', objective: '', description: '', instructions: '', modalities: '', intensity: '', progression: '', zone: '', material: '', videoUrl: '', sheetUrl: '', timer: null }
 const PAGE = 60
@@ -44,13 +45,14 @@ export function ExerciseList({ onPick, picked }: { onPick: (e: Exercise) => void
 export function Bank() {
   const { data } = useQuery<Exercise[]>('/exercises')
   const [edit, setEdit] = useState<(Omit<Exercise, 'id'> & { id?: number }) | null>(null)
-  const file = useRef<HTMLInputElement>(null)
+  const [importing, setImporting] = useState(false)
   const { busy, run } = useAction()
-  const upload = (f: File) => run(async () => {
+  const upload = (load: () => Promise<File>) => run(async () => {
     const form = new FormData()
-    form.append('file', f)
+    form.append('file', await load())
     const r = await api('POST', '/exercises/import', form)
     toast(`${r.added} exercices ajoutés, ${r.updated} mis à jour`)
+    setImporting(false)
   })
   const save = async () => {
     const { id, ...body } = edit!
@@ -59,9 +61,9 @@ export function Bank() {
   const set = (patch: Partial<Exercise>) => setEdit(e => e && { ...e, ...patch })
   return (
     <div className="page">
-      <Head title="Exercices"><button className="btn" disabled={busy} onClick={() => file.current?.click()}><FileUp />{busy ? 'Import en cours' : 'Importer'}</button><button className="btn primary" onClick={() => setEdit(blank)}><Plus />Créer</button></Head>
-      <input ref={file} type="file" hidden accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={e => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = '' }} />
-      {data?.length === 0 ? <Empty><p>La banque est vide. Importe ton classeur « Banque d’exercices » au format Excel.</p><button className="btn primary" disabled={busy} onClick={() => file.current?.click()}><FileUp />Choisir le fichier</button></Empty> : <ExerciseList onPick={setEdit} />}
+      <Head title="Exercices"><button className="btn" onClick={() => setImporting(true)}><FileUp />Importer</button><button className="btn primary" onClick={() => setEdit(blank)}><Plus />Créer</button></Head>
+      {data?.length === 0 ? <Empty><p>La banque est vide. Importe ton classeur « Banque d’exercices », Excel ou Google Sheets.</p><button className="btn primary" onClick={() => setImporting(true)}><FileUp />Importer la banque</button></Empty> : <ExerciseList onPick={setEdit} />}
+      {importing && <Sheet title="Importer la banque" onClose={() => setImporting(false)}><WorkbookPicker busy={busy} onPick={upload} /></Sheet>}
       {edit && <Sheet title={edit.id ? 'Modifier l’exercice' : 'Nouvel exercice'} onClose={() => setEdit(null)} footer={<>
         {edit.id && <button className="btn danger" disabled={busy} onClick={async () => { if (await run(() => api('DELETE', `/exercises/${edit.id}`), 'Exercice retiré de la banque')) setEdit(null) }}><Archive />Retirer</button>}
         <button className="btn primary" disabled={busy || !edit.name.trim()} onClick={save}>Enregistrer</button></>}>

@@ -38,6 +38,7 @@ export const profile = z.object({
   fields: z.record(z.string().max(40), z.string().max(4000)), equipment: z.array(short).max(60), availability: z.array(short).max(28),
 })
 
+export const googleSheet = z.object({ link: z.string().max(1000) })
 /** Reprise d'une feuille de route : dates corrigées et éléments écartés par le coach, par clé (« S5-2 », « TEST 1 »). */
 export const roadmapChoices = z.object({
   dates: z.record(z.string().max(20), date).default({}), skip: z.array(z.string().max(20)).max(500).default([]),

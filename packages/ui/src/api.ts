@@ -29,26 +29,38 @@ export function clearSession() {
 let onExpired = () => {}
 export const setOnExpired = (fn: () => void) => { onExpired = fn }
 
-export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+async function send(method: string, path: string, body: unknown, timeout: number): Promise<Response> {
   const headers: Record<string, string> = {}
   if (token) headers.Authorization = `Bearer ${token}`
   if (body !== undefined && !(body instanceof FormData)) headers['Content-Type'] = 'application/json'
-  let res: Response
   try {
-    res = await fetch(`${API_URL}/api${path}`, {
+    return await fetch(`${API_URL}/api${path}`, {
       method, headers, body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
-      signal: AbortSignal.timeout(body instanceof FormData ? 120_000 : 15_000),
+      signal: AbortSignal.timeout(timeout),
     })
   } catch {
     throw new ApiError(0, 'Serveur injoignable. Vérifie ta connexion.')
   }
+}
+
+function failure(res: Response, data: { error?: string; code?: string } | null) {
+  const e = new ApiError(res.ok ? 502 : res.status, data?.error ?? 'Le serveur ne répond pas correctement.', data?.code)
+  if (e.code === 'auth') onExpired()
+  return e
+}
+
+export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await send(method, path, body, body instanceof FormData ? 120_000 : 15_000)
   const data = await res.json().catch(() => null)
-  if (!res.ok || data === null) {
-    const e = new ApiError(res.ok ? 502 : res.status, data?.error ?? 'Le serveur ne répond pas correctement.', data?.code)
-    if (e.code === 'auth') onExpired()
-    throw e
-  }
+  if (!res.ok || data === null) throw failure(res, data)
   return data
+}
+
+/** Classeur Google Sheets partagé par lien, reçu au format Excel. */
+export async function googleSheet(link: string): Promise<File> {
+  const res = await send('POST', '/google-sheet', { link }, 90_000)
+  if (!res.ok) throw failure(res, await res.json().catch(() => null))
+  return new File([await res.blob()], 'google-sheets.xlsx')
 }
 
 // --- Lecture hors ligne : la dernière réponse connue reste consultable --------------
