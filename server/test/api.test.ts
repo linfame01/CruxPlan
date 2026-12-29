@@ -1,11 +1,14 @@
+import { createVerify, generateKeyPairSync } from 'node:crypto'
 import { beforeEach, expect, test } from 'vitest'
 import ExcelJS from 'exceljs'
 import { addDays, addMonths, emptyWeekPlan, mondayOf, todayIso, type WorkoutInput } from '@cruxplan/shared'
 import { buildApp } from '../src/app.ts'
 import { hashPassword, issueToken } from '../src/auth.ts'
 import { importBank, parseBank } from '../src/bank.ts'
+import { syncCheckouts } from '../src/checkout.ts'
 import { Db } from '../src/db.ts'
 import { paymentReminders } from '../src/jobs.ts'
+import { firebase, pushPending, type PushMessage, type Send } from '../src/push.ts'
 
 let db: Db
 let app: ReturnType<typeof buildApp>
@@ -239,4 +242,252 @@ test('déplacer un exercice et copier une séance vers un autre athlète', async
   expect((await ok(coach, 'GET', `${b.url}/workouts/${id}`)).items).toHaveLength(2)
   const other = await ok(coach, 'POST', `${b.url}/workouts`, workout())
   expect((await call(coach, 'POST', `${a.url}/workouts/${w2.id}/items/${w1.items[0].id}/move`, { workoutId: other.id })).status).toBe(404)
+})
+
+test('notifications appli fermée : regroupées, au bon téléphone, coupées à la déconnexion', async () => {
+  const a = await athlete('Lea')
+  const phone = 'telephone-de-lea:0123456789'
+  await ok(a.token, 'POST', '/api/devices', { token: phone })
+  const out: (PushMessage & { token: string })[] = []
+  const send: Send = async (token, m) => { out.push({ token, ...m }); return 'sent' }
+  const noon = new Date(); noon.setHours(12, 0, 0, 0)
+  const at = (minutes: number) => new Date(noon.getTime() + minutes * 60_000)
+  const pass = async (now: Date, s = send) => { out.length = 0; await pushPending(db, s, now); return out.map(m => m.body) }
+  const stamp = () => db.run('UPDATE notifications SET at = ? WHERE pushed = 0', noon.toISOString())
+
+  await ok(coach, 'POST', `${a.url}/messages`, { text: 'Bravo : belle séance, repose ton doigt', workoutId: null })
+  stamp()
+  await expect(pushPending(db, async () => { throw new Error('panne') }, noon)).rejects.toThrow('panne')
+  expect(await pass(noon)).toEqual(['Coach t’a écrit.'])
+  expect(out[0]).toMatchObject({ token: phone, title: 'Nouveau message', data: { kind: 'message' } })
+  expect(await pass(noon)).toEqual([])
+
+  // Plusieurs séances modifiées d'affilée : une seule notification, une fois le coach au calme.
+  await publish(a.url)
+  await ok(coach, 'POST', `${a.url}/workouts`, workout())
+  await ok(coach, 'POST', `${a.url}/workouts`, workout({ title: 'Séance 2' }))
+  stamp()
+  expect(await pass(at(1))).toEqual([expect.stringContaining('Ton programme de la semaine')])
+  expect(await pass(at(3))).toEqual(['Ton coach a fait 2 changements dans ton programme.'])
+
+  // Rappel de règlement : jamais la nuit.
+  await ok(coach, 'POST', `${a.url}/payments`, { label: 'Janvier', amountCents: 6000, due: todayIso(), status: 'pending', paidAt: null })
+  paymentReminders(db)
+  stamp()
+  expect(await pass(at(11 * 60))).toEqual([])
+  expect(await pass(at(20 * 60 + 1))).toEqual([expect.stringContaining('Janvier')])
+
+  // Une notification déjà lue ou trop ancienne ne part plus.
+  await ok(coach, 'POST', `${a.url}/messages`, { text: 'lu', workoutId: null })
+  await ok(a.token, 'POST', '/api/notifications/read')
+  expect(await pass(new Date())).toEqual([])
+  await ok(coach, 'POST', `${a.url}/messages`, { text: 'vieux', workoutId: null })
+  expect(await pass(new Date(Date.now() + 25 * 3_600_000))).toEqual([])
+
+  // Le même téléphone passe à un autre compte : l'ancien ne reçoit plus rien.
+  const b = await athlete('Tom')
+  await ok(b.token, 'POST', '/api/devices', { token: phone })
+  await ok(coach, 'POST', `${a.url}/messages`, { text: 'pour Léa', workoutId: null })
+  await ok(coach, 'POST', `${b.url}/messages`, { text: 'pour Tom', workoutId: null })
+  await pass(new Date())
+  expect(out).toMatchObject([{ token: phone, data: { athleteId: String(b.id) } }])
+  await ok(b.token, 'POST', '/api/logout')
+  expect(db.all('SELECT * FROM push_devices')).toEqual([])
+
+  // Appli désinstallée : le téléphone est oublié.
+  await ok(a.token, 'POST', '/api/devices', { token: phone })
+  await ok(coach, 'POST', `${a.url}/messages`, { text: 'absent', workoutId: null })
+  await pushPending(db, async () => 'gone')
+  expect(db.all('SELECT * FROM push_devices')).toEqual([])
+  expect((await call(a.token, 'POST', '/api/devices', { token: 'x y' })).status).toBe(400)
+})
+
+test('Firebase : jeton signé réutilisé, réponses interprétées', async () => {
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } })
+  const answers: [number, unknown][] = []
+  let logins = 0
+  const request = (async (url: string, init: RequestInit) => {
+    if (url.includes('oauth2')) {
+      logins++
+      const [h, p, s] = (init.body as URLSearchParams).get('assertion')!.split('.') as [string, string, string]
+      expect(createVerify('RSA-SHA256').update(`${h}.${p}`).verify(publicKey, s, 'base64url')).toBe(true)
+      return Response.json({ access_token: 'acces', expires_in: 3600 })
+    }
+    expect(url).toBe('https://fcm.googleapis.com/v1/projects/essai/messages:send')
+    expect(init.headers).toMatchObject({ Authorization: 'Bearer acces' })
+    const [status, body] = answers.shift()!
+    return Response.json(body, { status })
+  }) as typeof fetch
+  const send = firebase({ project_id: 'essai', client_email: 'x@essai', private_key: privateKey }, () => {}, request)
+  const m = { title: 't', body: 'b', tag: 'g', data: {} }
+  const error = (code: string) => ({ error: { status: 'X', message: '', details: [{ errorCode: code }] } })
+  answers.push([200, { name: 'ok' }], [404, error('UNREGISTERED')], [400, error('INVALID_ARGUMENT')], [503, error('UNAVAILABLE')])
+  expect(await send('a', m)).toBe('sent')
+  expect(await send('a', m)).toBe('gone')
+  expect(await send('a', m)).toBe('rejected')
+  await expect(send('a', m)).rejects.toThrow('503')
+  expect(logins).toBe(1)
+})
+
+/** Faux Stripe : mêmes adresses et mêmes champs que la vraie API. */
+function fakeStripe() {
+  const sessions = new Map<string, any>()
+  const state = { sessions, down: false, status: 0, active: ['card', 'paypal', 'sepa_debit', 'link'], last: () => [...sessions.values()].at(-1)! }
+  const http = (async (url: string, init: RequestInit) => {
+    if (state.down) throw new Error('réseau')
+    await new Promise(r => setTimeout(r, 2))
+    const id = new URL(url).pathname.split('/')[4]
+    const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+    if (state.status) return reply({ error: { type: 'x' } }, state.status)
+    if (url.includes('/v1/payment_intents')) return reply({ data: [] })
+    if (!id) {
+      const f = Object.fromEntries(init.body as URLSearchParams)
+      const s = { id: `cs_test_${sessions.size + 1}`, url: 'https://checkout.stripe.com/c/pay/x', status: 'open', payment_status: 'unpaid', payment_intent: null, amount_total: Number(f['line_items[0][price_data][unit_amount]']), form: f,
+        payment_method_types: state.active.filter(t => Object.entries(f).some(([k, v]) => k.startsWith('allowed_payment_method_types') && v === t)) }
+      sessions.set(s.id, s)
+      return reply(s)
+    }
+    const s = sessions.get(id)
+    if (!s) return reply({ error: { code: 'resource_missing' } }, 404)
+    if (url.endsWith('/expire')) {
+      if (s.status !== 'open') return reply({ error: { type: 'invalid_request_error' } }, 400)
+      s.status = 'expired'
+    }
+    return reply(s)
+  }) as typeof fetch
+  return Object.assign(state, { http })
+}
+async function payable() {
+  const fake = fakeStripe()
+  app = buildApp(db, { http: fake.http })
+  await ok(coach, 'PUT', '/api/payments/online', { key: 'rk_test_x', enabled: true, methods: ['card', 'paypal', 'sepa'] })
+  const a = await athlete('a')
+  await ok(coach, 'PATCH', a.url, { plan: 'Mensuelle', priceCents: 9000 })
+  const p = { label: 'Janvier', amountCents: 9000, due: addDays(todayIso(), -2), status: 'pending', paidAt: null }
+  await ok(coach, 'POST', `${a.url}/payments`, p)
+  const list = () => ok(a.token, 'GET', `${a.url}/payments`)
+  const [{ id }] = await list()
+  return { fake, a, p, list, one: `${a.url}/payments/${id}`, pay: (native = false) => call(a.token, 'POST', `${a.url}/payments/${id}/checkout`, { native }) }
+}
+const offered = (s: any) => Object.keys(s.form).filter(k => k.startsWith('allowed_payment_method_types')).map(k => s.form[k])
+const paidOnline = { status: 'complete', payment_status: 'paid' }
+
+test('paiement en ligne : désactivé sans clé, réservé à l’athlète concerné', async () => {
+  const a = await athlete('sans')
+  expect(await ok(coach, 'GET', '/api/payments/online')).toEqual({ mode: null, enabled: false, methods: [], available: [] })
+  await ok(coach, 'POST', `${a.url}/payments`, { label: 'X', amountCents: 9000, due: monday, status: 'pending', paidAt: null })
+  const [row] = await ok(a.token, 'GET', `${a.url}/payments`)
+  expect(row.payable).toBe(false)
+  expect((await call(a.token, 'POST', `${a.url}/payments/${row.id}/checkout`, { native: false })).status).toBe(409)
+  const { one, pay } = await payable()
+  const b = await athlete('b')
+  expect((await call(b.token, 'POST', `${one}/checkout`, { native: false })).status).toBe(404)
+  expect((await call(b.token, 'POST', `${b.url}/payments/${row.id}/checkout`, { native: false })).status).toBe(404)
+  expect((await call(coach, 'POST', `${one}/checkout`, { native: false })).status).toBe(403)
+  expect((await pay()).body.url).toContain('checkout.stripe.com')
+})
+
+test('paiement en ligne confirmé : payé une seule fois, coach prévenu, échéance suivante créée', async () => {
+  const { fake, a, p, list, pay } = await payable()
+  await pay(true)
+  expect(fake.last().form).toMatchObject({ mode: 'payment', customer_email: 'a@example.com', 'line_items[0][price_data][currency]': 'eur', 'line_items[0][price_data][unit_amount]': '9000' })
+  expect(offered(fake.last())).toEqual(['card', 'paypal', 'sepa_debit'])
+  expect(fake.last().form.success_url).toMatch(/\/paiement\/retour$/)
+  expect((await list())[0]).toMatchObject({ status: 'overdue', online: null, payable: true })
+  Object.assign(fake.last(), paidOnline)
+  await Promise.all([syncCheckouts(db, fake.http), syncCheckouts(db, fake.http), list()])
+  expect((await list()).map((x: any) => [x.due, x.status, x.online, x.payable])).toEqual([[addMonths(p.due, 1), 'pending', null, true], [p.due, 'paid', 'paid', false]])
+  const got = (await ok(coach, 'GET', '/api/notifications')).filter((n: any) => n.kind === 'payment')
+  expect(got).toHaveLength(1)
+  expect(got[0]).toMatchObject({ athleteId: a.id })
+  expect((await pay()).status).toBe(409)
+})
+
+test('prélèvement : en cours, sans rappel ni second paiement, puis refusé', async () => {
+  const { fake, a, list, pay, one } = await payable()
+  await pay()
+  Object.assign(fake.last(), { status: 'complete', payment_intent: { status: 'processing' } })
+  expect((await list())[0]).toMatchObject({ status: 'pending', online: 'processing', payable: false })
+  paymentReminders(db)
+  expect(await ok(a.token, 'GET', '/api/notifications')).toHaveLength(0)
+  expect((await pay()).status).toBe(409)
+  expect((await call(coach, 'DELETE', one)).status).toBe(409)
+  fake.last().payment_intent.status = 'requires_payment_method'
+  expect((await list())[0]).toMatchObject({ status: 'overdue', online: null, payable: true })
+  expect((await ok(a.token, 'GET', '/api/notifications'))[0].text).toContain('refusé')
+})
+
+test('deux appuis ou un changement du coach ne laissent jamais deux paiements possibles', async () => {
+  const { fake, p, pay, one, list } = await payable()
+  await Promise.all([pay(), pay()])
+  const open = () => [...fake.sessions.values()].filter(s => s.status === 'open')
+  expect(open()).toHaveLength(1)
+  await ok(coach, 'PUT', one, { ...p, amountCents: 8000 })
+  expect(open()).toHaveLength(0)
+  await pay()
+  expect(open()[0].amount_total).toBe(8000)
+  // Payé pendant que le coach modifie : le paiement gagne.
+  Object.assign(fake.last(), paidOnline)
+  expect((await call(coach, 'PUT', one, { ...p, status: 'pending' })).status).toBe(409)
+  expect((await list()).at(-1).status).toBe('paid')
+})
+
+test('Stripe injoignable : les règlements restent lisibles, rien n’est modifié', async () => {
+  const { fake, p, pay, one, list } = await payable()
+  await pay()
+  fake.down = true
+  expect(await list()).toHaveLength(1)
+  expect((await call(coach, 'PUT', one, { ...p, status: 'paid' })).status).toBe(502)
+  fake.down = false
+  fake.sessions.clear()
+  expect((await list())[0]).toMatchObject({ status: 'overdue', payable: true })
+})
+
+test('réglages : clé vérifiée et jamais renvoyée, choix général et par athlète', async () => {
+  const { fake, a, pay, list } = await payable()
+  const url = '/api/payments/online'
+  const base = { enabled: true, methods: ['card', 'paypal'] }
+  expect((await call(a.token, 'GET', url)).status).toBe(403)
+  expect((await call(a.token, 'PUT', url, base)).status).toBe(403)
+  for (const key of ['sk_live_x', 'pk_test_x', 'n’importe quoi']) expect((await call(coach, 'PUT', url, { ...base, key })).status).toBe(400)
+  fake.status = 401
+  expect((await call(coach, 'PUT', url, { ...base, key: 'rk_live_y' })).body.error).toContain('refuse cette clé')
+  fake.status = 0
+  // PayPal coché mais pas activé chez Stripe : signalé au coach, pas proposé à l'athlète.
+  fake.active = ['card', 'sepa_debit']
+  expect(await ok(coach, 'PUT', url, base)).toEqual({ ...base, mode: 'test', available: ['card', 'sepa'] })
+  expect(JSON.stringify(await ok(coach, 'GET', url))).not.toContain('rk_')
+  await pay()
+  expect(offered(fake.last())).toEqual(['card'])
+
+  // Exception pour un athlète : sa page déjà ouverte est fermée, le réglage général ne le touche plus.
+  await ok(coach, 'PATCH', a.url, { payMethods: ['sepa'] })
+  expect(fake.last().status).toBe('expired')
+  expect(await ok(a.token, 'GET', a.url)).not.toHaveProperty('payMethods')
+  await pay()
+  expect(offered(fake.last())).toEqual(['sepa_debit'])
+  await ok(coach, 'PATCH', a.url, { payMethods: [] })
+  expect((await list())[0].payable).toBe(false)
+  expect((await pay()).status).toBe(409)
+  await ok(coach, 'PATCH', a.url, { payMethods: null })
+  expect((await list())[0].payable).toBe(true)
+
+  // Tout désactiver marche même si Stripe ne répond plus.
+  fake.down = true
+  await ok(coach, 'PUT', url, { ...base, enabled: false })
+  expect((await list())[0].payable).toBe(false)
+})
+
+test('la clé reste tant qu’un prélèvement attend la réponse de la banque', async () => {
+  const { fake, pay, list } = await payable()
+  const url = '/api/payments/online'
+  await pay()
+  Object.assign(fake.last(), { status: 'complete', payment_intent: { status: 'processing' } })
+  await list()
+  expect((await call(coach, 'DELETE', url)).status).toBe(409)
+  await ok(coach, 'PUT', url, { enabled: false, methods: [] })
+  Object.assign(fake.last(), paidOnline)
+  expect((await list()).at(-1).status).toBe('paid')
+  await ok(coach, 'DELETE', url)
+  expect((await ok(coach, 'GET', url)).mode).toBe(null)
 })

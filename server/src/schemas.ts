@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { DAY_AVAILABILITY, FATIGUE, PLANS, SLOTS } from '@cruxplan/shared'
+import { DAY_AVAILABILITY, FATIGUE, PAY_METHODS, PLANS, SLOTS } from '@cruxplan/shared'
 
 const short = z.string().trim().max(300)
 const long = z.string().trim().max(8000)
@@ -28,13 +28,19 @@ export const exercise = z.object({
 })
 
 export const newAthlete = z.object({ name: short.min(1, 'Le nom est obligatoire'), email })
+const payMethods = z.array(z.enum(PAY_METHODS)).max(PAY_METHODS.length)
 export const patchAthlete = z.object({
   name: short.min(1), email, active: z.boolean(), access: z.enum(['normal', 'limited']), startDate: date, coachNotes: long,
-  plan: z.enum(PLANS), priceCents: z.number().int().min(0).max(10_000_000),
+  plan: z.enum(PLANS), priceCents: z.number().int().min(0).max(10_000_000), payMethods: payMethods.nullable(),
   synthesis: z.object({ strengths: long, priorities: long, nextCycle: long }),
 }).partial()
 export const profile = z.object({
   fields: z.record(z.string().max(40), z.string().max(4000)), equipment: z.array(short).max(60), availability: z.array(short).max(28),
+})
+
+/** Reprise d'une feuille de route : dates corrigées et éléments écartés par le coach, par clé (« S5-2 », « TEST 1 »). */
+export const roadmapChoices = z.object({
+  dates: z.record(z.string().max(20), date).default({}), skip: z.array(z.string().max(20)).max(500).default([]),
 })
 
 export const weekPlan = z.object({
@@ -82,8 +88,16 @@ export const test = z.object({
   custom: z.array(z.object({ label: short, value: short, unit: short })).max(40),
 })
 export const message = z.object({ text: long.min(1), workoutId: id.nullable() })
+export const device = z.object({ token: z.string().regex(/^[\w:.-]{20,1000}$/) })
 export const comment = z.object({ text: long })
 export const payment = z.object({
   label: short.min(1), amountCents: z.number().int().min(0).max(10_000_000), due: date, status: z.enum(['paid', 'pending', 'check']), paidAt: date.nullable(),
 })
 export const range = z.object({ from: date, to: date })
+export const checkout = z.object({ native: z.boolean() })
+export const onlinePayments = z.object({
+  key: z.string().trim().max(300)
+    .refine(k => !k.startsWith('sk_live_'), 'Cette clé donne tous les droits sur le compte Stripe. Crée plutôt une clé limitée, qui commence par rk_live_.')
+    .refine(k => /^(rk_(live|test)|sk_test)_\w+$/.test(k), 'Ce n’est pas une clé Stripe utilisable ici : elle doit commencer par rk_live_, rk_test_ ou sk_test_.').optional(),
+  enabled: z.boolean(), methods: payMethods,
+})

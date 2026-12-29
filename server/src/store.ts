@@ -1,6 +1,6 @@
 import {
   addMonths, emptyCheckin, emptyWeekPlan, mondayOf, PLAN_MONTHS, todayIso,
-  type Athlete, type MoveRequest, type Payment, type PlanKind, type Workout, type WorkoutInput,
+  type Athlete, type MoveRequest, type Payment, type PayMethod, type PlanKind, type Workout, type WorkoutInput,
 } from '@cruxplan/shared'
 import type { Db, Row } from './db.ts'
 
@@ -25,7 +25,7 @@ export function rowToAthlete(r: Row, forCoach: boolean): Athlete {
     id: r.user_id, role: 'athlete', name: r.name, email: r.email, active: !!r.active, activated: !!r.activated,
     access: r.access, startDate: r.start_date, profile: JSON.parse(r.profile), synthesis: JSON.parse(r.synthesis),
   }
-  return forCoach ? { ...base, coachNotes: r.coach_notes, plan: r.plan, priceCents: r.price_cents } : base
+  return forCoach ? { ...base, coachNotes: r.coach_notes, plan: r.plan, priceCents: r.price_cents, payMethods: r.pay_methods && JSON.parse(r.pay_methods) } : base
 }
 export const listAthletes = (db: Db, coachId: number) =>
   db.all(`${ATHLETE_SQL} WHERE a.coach_id = ? ORDER BY u.active DESC, u.name COLLATE NOCASE`, coachId).map(r => rowToAthlete(r, true))
@@ -115,15 +115,28 @@ export function getMoves(db: Db, where: string, ...args: (string | number)[]): M
   }))
 }
 
+/** Stripe refuse les montants inférieurs à 0,50 €. */
+export const MIN_ONLINE_CENTS = 50
+
+/** Moyens proposés à un athlète : son réglage, sinon celui du coach, limité à ce que Stripe accepte. */
+export function payMethods(r: Row): PayMethod[] {
+  if (!r.enabled) return []
+  const available: PayMethod[] = JSON.parse(r.available)
+  return (JSON.parse(r.pay_methods ?? r.methods) as PayMethod[]).filter(m => available.includes(m))
+}
+
 /** « En retard » n'est jamais enregistré : c'est un paiement en attente dont l'échéance est passée. */
 export function getPayments(db: Db, where: string, ...args: (string | number)[]): Payment[] {
   const today = todayIso()
   return db.all(
-    `SELECT p.*, u.name FROM payments p JOIN users u ON u.id = p.athlete_id JOIN athletes a ON a.user_id = p.athlete_id
+    `SELECT p.*, u.name, a.pay_methods, s.enabled, s.methods, s.available FROM payments p JOIN users u ON u.id = p.athlete_id
+     JOIN athletes a ON a.user_id = p.athlete_id LEFT JOIN payment_settings s ON s.coach_id = a.coach_id
      WHERE ${where} ORDER BY p.due DESC, p.id DESC`, ...args,
   ).map(r => ({
     id: r.id, athleteId: r.athlete_id, athleteName: r.name, label: r.label, amountCents: r.amount_cents, due: r.due,
-    paidAt: r.paid_at, status: r.status === 'pending' && r.due < today ? 'overdue' : r.status,
+    paidAt: r.paid_at, status: r.status === 'pending' && r.due < today && r.checkout_state !== 'processing' ? 'overdue' : r.status,
+    online: r.checkout_state === 'open' ? null : r.checkout_state,
+    payable: payMethods(r).length > 0 && r.status === 'pending' && r.checkout_state !== 'processing' && r.amount_cents >= MIN_ONLINE_CENTS,
   }))
 }
 
@@ -139,6 +152,6 @@ export function createNextPayment(db: Db, p: { athlete_id: number; due: string }
 }
 
 export function notify(db: Db, userId: number, kind: string, text: string, ref: { athleteId?: number; workoutId?: number; dedupe?: string } = {}) {
-  db.run('INSERT INTO notifications (user_id, kind, text, athlete_id, workout_id, at, dedupe) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
+  db.run('INSERT INTO notifications (user_id, kind, text, athlete_id, workout_id, at, dedupe, pushed) VALUES (?, ?, ?, ?, ?, ?, ?, 0) ON CONFLICT DO NOTHING',
     userId, kind, text, ref.athleteId ?? null, ref.workoutId ?? null, new Date().toISOString(), ref.dedupe ?? null)
 }

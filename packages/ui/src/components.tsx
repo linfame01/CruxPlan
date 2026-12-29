@@ -124,7 +124,7 @@ export function Confirm({ title, text, action, onConfirm, onClose, busy }: { tit
   return <Sheet title={title} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Annuler</button><button className="btn primary" disabled={busy} onClick={onConfirm}>{action}</button></>}><p>{text}</p></Sheet>
 }
 
-export const euros = (cents: number) => (cents / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })
+export { euros } from '@cruxplan/shared'
 export const when = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 const CATEGORY_SLOT: Record<string, number> = { DOIGT: 1, BRAS: 2, 'FORCE ET PUISSANCE': 3, ENDURANCE: 4, TECHNIQUE: 5, RENFO: 6, ABDOS: 7, SOUPLESSE: 8 }

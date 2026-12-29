@@ -42,8 +42,8 @@ const line = (ref: string) => Number(ref.replace(/\D+/g, ''))
 
 const relations = (xml: string) => new Map([...xml.matchAll(/<Relationship\s([^>]*)>/g)].map(m => [attr(m[1]!, 'Id'), attr(m[1]!, 'Target')]))
 
-/** Ouvre le classeur. Chaque onglet n'est lu qu'au moment où il est demandé. */
-export function openWorkbook(file: Buffer): (sheet: string) => Sheet | undefined {
+/** Ouvre le classeur. Chaque onglet n'est lu qu'au moment où il est demandé ; `names` donne leur liste. */
+export function openWorkbook(file: Buffer): ((sheet: string) => Sheet | undefined) & { names: string[] } {
   const read = openZip(file)
   const workbook = read('xl/workbook.xml')
   if (!workbook) throw new Error('Classeur illisible')
@@ -54,7 +54,7 @@ export function openWorkbook(file: Buffer): (sheet: string) => Sheet | undefined
   }))
   const strings = [...read('xl/sharedStrings.xml').matchAll(/<si>([\s\S]*?)<\/si>|<si\/>/g)].map(m => richText(m[1] ?? ''))
 
-  return name => {
+  return Object.assign((name: string) => {
     const path = paths.get(name)
     if (!path) return undefined
     const xml = read(path)
@@ -81,5 +81,5 @@ export function openWorkbook(file: Buffer): (sheet: string) => Sheet | undefined
     const links: Sheet['links'] = new Map()
     for (const [, tag] of xml.matchAll(/<hyperlink\s([^>]*)>/g)) links.set(attr(tag!, 'ref'), rels.get(attr(tag!, 'r:id')) ?? '')
     return { rows, links }
-  }
+  }, { names: [...paths.keys()] })
 }

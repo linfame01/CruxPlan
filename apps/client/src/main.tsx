@@ -1,7 +1,7 @@
 import { App as Native } from '@capacitor/app'
 import { CalendarDays, ChartNoAxesColumn, CircleUser, MessageCircle } from 'lucide-react'
 import type { Notification } from '@cruxplan/shared'
-import { Analysis, Head, Messages, mount, Notifications, Shell, Tests, useQuery, useRoute, type Me } from '@cruxplan/ui'
+import { Analysis, Head, Messages, mount, Notifications, Shell, Tests, usePush, useQuery, useRoute, type Me } from '@cruxplan/ui'
 import { Account } from './account.tsx'
 import { Program } from './program.tsx'
 import { useReminders } from './reminders.ts'
@@ -10,11 +10,15 @@ import './client.css'
 
 void Native.addListener('backButton', ({ canGoBack }) => (canGoBack ? history.back() : Native.exitApp())).catch(() => {})
 
-const hrefFor = (n: Notification) => (n.kind === 'message' ? '#/messages' : n.kind === 'payment' ? '#/compte/reglements' : '#/')
+const hrefFor = (n: Pick<Notification, 'kind' | 'athleteId' | 'workoutId'>) => (n.kind === 'message' ? '#/messages' : n.kind === 'payment' ? '#/compte/reglements' : '#/')
+
+// Lien « Ouvrir CruxPlan » de la page affichée après un paiement.
+void Native.addListener('appUrlOpen', ({ url }) => { if (url.startsWith('cruxplan://reglements')) location.hash = '/compte/reglements' }).catch(() => {})
 
 function App({ me, logout }: { me: Me; logout: () => void }) {
   const [page, a, b, c] = useRoute()
   const athlete = me.athlete!
+  usePush(hrefFor)
   const { data: notes } = useQuery<Notification[]>('/notifications')
   const unread = notes?.filter(n => !n.read) ?? []
   useReminders(athlete.id)

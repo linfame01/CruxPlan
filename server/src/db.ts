@@ -53,6 +53,20 @@ const MIGRATIONS = [
   CREATE TABLE payments (id INTEGER PRIMARY KEY, athlete_id INTEGER NOT NULL REFERENCES athletes ON DELETE CASCADE,
     label TEXT NOT NULL, amount_cents INTEGER NOT NULL, due TEXT NOT NULL, status TEXT NOT NULL, paid_at TEXT);
   `,
+  // Un téléphone par session : se déconnecter ou changer de mot de passe coupe aussi ses notifications.
+  `
+  CREATE TABLE push_devices (session TEXT PRIMARY KEY REFERENCES tokens ON DELETE CASCADE, token TEXT NOT NULL UNIQUE);
+  ALTER TABLE notifications ADD COLUMN pushed INTEGER NOT NULL DEFAULT 1;
+  CREATE INDEX notifications_to_push ON notifications (id) WHERE pushed = 0;
+  `,
+  // Paiement en ligne : session Stripe et son état (voir checkout.ts), réglages du coach et de chaque athlète.
+  `
+  ALTER TABLE payments ADD COLUMN checkout_id TEXT;
+  ALTER TABLE payments ADD COLUMN checkout_state TEXT;
+  ALTER TABLE athletes ADD COLUMN pay_methods TEXT;
+  CREATE TABLE payment_settings (coach_id INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE, stripe_key TEXT NOT NULL,
+    enabled INTEGER NOT NULL, methods TEXT NOT NULL, available TEXT NOT NULL);
+  `,
 ]
 
 export type Row = Record<string, any>

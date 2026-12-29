@@ -23,7 +23,7 @@ Ces droits sont vérifiés par le serveur. Le prévu et le réalisé sont stock�
 
 ## Installer le serveur sur le NAS (Synology DS220j, sans Docker)
 
-Il faut DSM 7.2 ou plus récent. Le serveur occupe environ 70 Mo de mémoire au démarrage et jusqu'à 135 Mo à l'usage, import de la banque d'exercices compris. Dans le Moniteur de ressources, il apparaît sous le nom `node`.
+Il faut DSM 7.2 ou plus récent. Le serveur occupe environ 70 Mo de mémoire au démarrage et jusqu'à 145 Mo à l'usage, imports Excel compris. Dans le Moniteur de ressources, il apparaît sous le nom `node`.
 
 1. **Centre de paquets** : installer **Node.js v22** et le garder à jour (une faille critique est corrigée depuis la version 22.23.4-1011).
 2. Télécharger `CruxPlan-serveur-NAS-….zip` depuis les **Releases**. Avec **File Station**, le déposer puis l'extraire dans un dossier partagé auquel personne d'autre n'a accès, par exemple `apps`. On obtient `/volume1/apps/cruxplan`.
@@ -44,6 +44,20 @@ Après cinq démarrages ratés de suite, le serveur reste arrêté pour ne pas o
 
 Mise à jour : extraire le nouveau zip par-dessus l'ancien dossier, puis exécuter à nouveau la tâche. `cruxplan.conf` et `data/` ne sont pas dans le zip, ils sont donc conservés.
 
+### Paiement en ligne (facultatif)
+
+L'athlète règle ses échéances depuis l'appli, sur la page de paiement de [Stripe](https://stripe.com/fr), par carte, PayPal ou prélèvement SEPA. L'argent arrive sur le compte Stripe du coach. Le règlement passe à « payé », le coach est prévenu et l'échéance suivante est créée. Tout est désactivé au départ : le coach marque alors les règlements lui-même.
+
+Le coach règle tout dans son appli, écran **Règlements > Paiement en ligne** :
+
+1. Créer un compte Stripe et l'activer (identité, IBAN).
+2. Dans Stripe, **Clés API > Créer une clé secrète**, avec des autorisations personnalisées : **Checkout Sessions** en écriture et **PaymentIntents** en lecture. Commencer par une clé de test, et la coller dans l'appli.
+3. Cocher les moyens à proposer. L'appli indique les frais de chacun et signale ceux qui restent à activer dans Stripe. Pour PayPal, il faut y relier un compte PayPal professionnel.
+4. Activer le paiement en ligne. Pour une exception, ouvrir la fiche de l'athlète, rubrique **Règlements**.
+5. Avec la clé de test, payer un règlement avec la carte `4242 4242 4242 4242`, une date future et trois chiffres au choix. Quand tout va bien, remplacer la clé par la vraie.
+
+Le serveur interroge Stripe à l'affichage des règlements et toutes les cinq minutes : aucun webhook à configurer. Un prélèvement SEPA reste « en cours » plusieurs jours. Les remboursements et les contestations se gèrent dans Stripe et ne sont pas reportés dans CruxPlan. La clé est enregistrée dans la base, donc aussi dans ses sauvegardes : en cas de fuite, la supprimer dans Stripe.
+
 ### Données et sauvegardes
 
 Tout est dans `data/`. Une copie de la base est faite chaque jour dans `data/sauvegardes/` et les 14 dernières sont gardées. Inclure ce dossier dans une sauvegarde vers un autre support (Hyper Backup, par exemple).
@@ -54,16 +68,69 @@ Pour restaurer : `sh cruxplan.sh stop`, remplacer `data/cruxplan.sqlite` par la 
 
 GitHub, onglet **Actions**, **Publier les APK**, **Run workflow**. Les deux APK et le zip du serveur arrivent dans les **Releases**. Les APK se connectent à `https://cruxplan.laurouf.com` ; l'adresse se change dans `.github/workflows/release-apk.yml` (`VITE_API_URL`).
 
+### Notifications appli fermée
+
+Android ne laisse qu'un service de Google, Firebase Cloud Messaging, réveiller une appli fermée. Il est gratuit. Sans cette configuration, tout fonctionne, mais les notifications n'apparaissent qu'à l'ouverture de l'appli (les rappels de séance, programmés sur le téléphone, ne sont pas concernés). À faire une seule fois :
+
+1. Sur [console.firebase.google.com](https://console.firebase.google.com), créer un projet `CruxPlan`. Google Analytics est inutile.
+2. Dans le projet, ajouter une application **Android** avec le nom de package `com.laurouf.cruxplan`, puis une seconde avec `com.laurouf.cruxplan.coach`. Ignorer les étapes de code proposées.
+3. **Paramètres du projet > Général** : télécharger `google-services.json` **après** avoir ajouté les deux applis. L'ouvrir avec le Bloc-notes, tout copier, et le coller dans un secret GitHub nommé `GOOGLE_SERVICES_JSON` (**Settings > Secrets and variables > Actions**).
+4. **Paramètres du projet > Comptes de service > Générer une nouvelle clé privée**. Déposer le fichier `.json` obtenu dans le dossier `data/` de CruxPlan sur le NAS, sans le renommer. Cette clé est secrète : ne l'envoyer à personne et ne jamais la mettre dans le dépôt.
+5. Publier une nouvelle version, installer le zip du serveur puis les deux APK. `data/cruxplan.log` doit indiquer « Notifications appli fermée : actives ».
+
+Google reçoit le titre et le texte des notifications, dont le nom de l'athlète et celui de la séance. Le contenu des messages n'est pas transmis : la notification dit seulement qui a écrit.
+
 ### Clé de signature
 
-Android n'accepte une mise à jour que si elle est signée avec la même clé que la version installée. Sans clé enregistrée, chaque release utilise une clé provisoire et il faut désinstaller l'appli avant d'installer la suivante. À faire une seule fois, avant de distribuer l'appli :
+Android n'accepte une mise à jour que si elle est signée avec la même clé que la version installée. Sans clé enregistrée, chaque release utilise une clé provisoire et il faut désinstaller l'appli avant d'installer la suivante. À faire une seule fois, avant de distribuer l'appli.
 
-```sh
-keytool -genkeypair -keystore cruxplan.jks -alias cruxplan -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=CruxPlan"
-base64 -w0 cruxplan.jks
+**1. Créer la clé.** `keytool` est fourni avec Java. Il demande de choisir un mot de passe : 6 caractères minimum, uniquement des lettres sans accent, des chiffres et des signes simples comme `-` ou `_`. Sinon il répond « Password is not ASCII ».
+
+Sous Windows, dans PowerShell :
+
+```powershell
+winget install EclipseAdoptium.Temurin.21.JDK
 ```
 
-Dans **Settings > Secrets and variables > Actions**, créer `KEYSTORE_BASE64` (le texte affiché) et `KEYSTORE_PASSWORD`. Garder `cruxplan.jks` et son mot de passe hors du dépôt : perdus, ils ne se remplacent pas.
+Fermer puis rouvrir PowerShell, et lancer :
+
+```powershell
+keytool -genkeypair -keystore "$HOME\cruxplan.jks" -alias cruxplan -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=CruxPlan"
+keytool -list -keystore "$HOME\cruxplan.jks"
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\cruxplan.jks")) | Set-Clipboard
+```
+
+La deuxième commande vérifie le mot de passe et doit afficher une entrée `cruxplan`. La troisième copie la clé, sous forme de texte, dans le presse-papiers.
+
+Sous Linux ou macOS :
+
+```sh
+keytool -genkeypair -keystore ~/cruxplan.jks -alias cruxplan -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=CruxPlan"
+keytool -list -keystore ~/cruxplan.jks
+base64 < ~/cruxplan.jks | tr -d '\n'
+```
+
+**2. L'enregistrer dans GitHub.** Dans le dépôt : **Settings > Secrets and variables > Actions**, onglet **Secrets** (pas **Variables**, dont le contenu reste lisible), partie **Repository secrets** (pas **Environment secrets**, que l'action n'utilise pas), bouton **New repository secret**. En créer deux :
+
+| Name | Secret |
+| --- | --- |
+| `KEYSTORE_BASE64` | Le long texte obtenu avec la dernière commande |
+| `KEYSTORE_PASSWORD` | Le mot de passe choisi à la création de la clé |
+
+**3. Garder une copie** de `cruxplan.jks` et de son mot de passe en lieu sûr, hors du dépôt. GitHub ne les réaffiche jamais, et sans eux il n'est plus possible de mettre à jour les applis installées.
+
+La release suivante sera signée avec cette clé. Les versions déjà installées avec une clé provisoire sont à désinstaller une dernière fois.
+
+## Reprendre une ancienne feuille de route Excel
+
+Dans l'appli coach : créer l'athlète, ouvrir sa fiche, onglet **Profil**, puis **Choisir le fichier** sous « Ancienne feuille de route ». Un aperçu montre ce qui sera repris ; rien n'est enregistré avant validation.
+
+- Repris : semaines et séances, consignes, retours et commentaires, fiche athlète, tests, agenda, planification à venir.
+- L'import ne remplace jamais ce qui est déjà dans l'appli : une semaine qui a déjà des séances est laissée telle quelle. L'athlète ne reçoit aucune notification.
+- Une séance sans jour dans la feuille, ou un test sans date, reçoit une date proposée, à vérifier dans l'aperçu.
+- Une séance dont au moins un exercice a un retour est marquée « Réalisée » si le bilan n'est pas rempli.
+- Importer la banque d'exercices avant : les exercices de même nom y sont alors reliés.
+- Non repris : les règlements, car la feuille n'indique pas les montants.
 
 ## Développer
 
@@ -77,8 +144,6 @@ npm test && npm run typecheck
 
 ## Pas encore fait
 
-- Notifications quand l'appli est fermée : seuls les rappels de séance fonctionnent ainsi. Les autres notifications apparaissent à l'ouverture.
-- Paiement en ligne : le coach marque lui-même les règlements reçus.
-- Reprise des anciennes feuilles de route Excel des athlètes.
+- Prélèvement automatique à chaque échéance : l'athlète doit payer chaque règlement lui-même.
 
 Ce dépôt est public : ne jamais y déposer de données d'athlètes, la banque d'exercices ou la clé de signature.
