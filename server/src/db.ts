@@ -53,10 +53,13 @@ const MIGRATIONS = [
   CREATE TABLE payments (id INTEGER PRIMARY KEY, athlete_id INTEGER NOT NULL REFERENCES athletes ON DELETE CASCADE,
     label TEXT NOT NULL, amount_cents INTEGER NOT NULL, due TEXT NOT NULL, status TEXT NOT NULL, paid_at TEXT);
   `,
-  // Paiement en ligne : session Stripe et son état (voir checkout.ts).
+  // Paiement en ligne : session Stripe et son état (voir checkout.ts), réglages du coach et de chaque athlète.
   `
   ALTER TABLE payments ADD COLUMN checkout_id TEXT;
   ALTER TABLE payments ADD COLUMN checkout_state TEXT;
+  ALTER TABLE athletes ADD COLUMN pay_methods TEXT;
+  CREATE TABLE payment_settings (coach_id INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE, stripe_key TEXT NOT NULL,
+    enabled INTEGER NOT NULL, methods TEXT NOT NULL, available TEXT NOT NULL);
   `,
 ]
 

@@ -46,16 +46,17 @@ Mise à jour : extraire le nouveau zip par-dessus l'ancien dossier, puis exécut
 
 ### Paiement en ligne (facultatif)
 
-L'athlète règle ses échéances depuis l'appli, sur la page de paiement de [Stripe](https://stripe.com/fr). L'argent arrive sur le compte Stripe du coach. Le règlement passe à « payé », le coach est prévenu et l'échéance suivante est créée. Sans clé, rien ne change : le coach marque les règlements lui-même.
+L'athlète règle ses échéances depuis l'appli, sur la page de paiement de [Stripe](https://stripe.com/fr), par carte, PayPal ou prélèvement SEPA. L'argent arrive sur le compte Stripe du coach. Le règlement passe à « payé », le coach est prévenu et l'échéance suivante est créée. Tout est désactivé au départ : le coach marque alors les règlements lui-même.
 
-1. Le coach crée son compte Stripe et l'active (identité, IBAN).
-2. Dans **Paramètres > Moyens de paiement**, choisir ceux à proposer. Le prélèvement SEPA coûte 0,35 €, une carte européenne standard 1,5 % + 0,25 € ([tarifs](https://stripe.com/fr/pricing), relevés en décembre 2026).
-   - **PayPal** s'active au même endroit : **PayPal > Activer**, choisir où arrive l'argent (solde Stripe conseillé), puis relier un compte PayPal professionnel existant ou en créer un. Il apparaît alors sur la page de paiement, sans rien changer sur le NAS. Stripe ajoute 0,2 % + 0,10 € aux [frais de PayPal](https://www.paypal.com/fr/business/paypal-business-fees).
-3. Dans **Développeurs > Clés API**, créer une clé limitée à deux droits : **Checkout Sessions** en écriture et **PaymentIntents** en lecture. Commencer par une clé de test.
-4. Dans `cruxplan.conf`, ajouter `STRIPE_KEY="la clé"`, puis exécuter à nouveau la tâche du Planificateur.
-5. L'écran **Règlements** du coach affiche « mode test ». Payer un règlement avec la carte `4242 4242 4242 4242`, une date future et trois chiffres au choix. Quand tout va bien, remplacer la clé par la vraie.
+Le coach règle tout dans son appli, écran **Règlements > Paiement en ligne** :
 
-Le serveur interroge Stripe à l'affichage des règlements et toutes les cinq minutes : aucun webhook à configurer. Un prélèvement SEPA reste « en cours » plusieurs jours. Les remboursements et les contestations se gèrent dans Stripe et ne sont pas reportés dans CruxPlan.
+1. Créer un compte Stripe et l'activer (identité, IBAN).
+2. Dans Stripe, **Clés API > Créer une clé secrète**, avec des autorisations personnalisées : **Checkout Sessions** en écriture et **PaymentIntents** en lecture. Commencer par une clé de test, et la coller dans l'appli.
+3. Cocher les moyens à proposer. L'appli indique les frais de chacun et signale ceux qui restent à activer dans Stripe. Pour PayPal, il faut y relier un compte PayPal professionnel.
+4. Activer le paiement en ligne. Pour une exception, ouvrir la fiche de l'athlète, rubrique **Règlements**.
+5. Avec la clé de test, payer un règlement avec la carte `4242 4242 4242 4242`, une date future et trois chiffres au choix. Quand tout va bien, remplacer la clé par la vraie.
+
+Le serveur interroge Stripe à l'affichage des règlements et toutes les cinq minutes : aucun webhook à configurer. Un prélèvement SEPA reste « en cours » plusieurs jours. Les remboursements et les contestations se gèrent dans Stripe et ne sont pas reportés dans CruxPlan. La clé est enregistrée dans la base, donc aussi dans ses sauvegardes : en cas de fuite, la supprimer dans Stripe.
 
 ### Données et sauvegardes
 

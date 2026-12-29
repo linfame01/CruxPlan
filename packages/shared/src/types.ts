@@ -109,6 +109,8 @@ export interface Athlete extends User {
   coachNotes?: string
   plan?: PlanKind
   priceCents?: number
+  /** Moyens de paiement propres à cet athlète ; null = réglage général du coach. */
+  payMethods?: PayMethod[] | null
 }
 
 // --- Planification -------------------------------------------------------------
@@ -308,7 +310,17 @@ export interface Payment extends Omit<PaymentInput, 'status'> {
   /** L'athlète peut le régler en ligne maintenant. */
   payable: boolean
 }
-export type OnlinePayments = 'off' | 'test' | 'live'
+export const PAY_METHODS = ['card', 'paypal', 'sepa'] as const
+export type PayMethod = (typeof PAY_METHODS)[number]
+export const PAY_METHOD_LABELS: Record<PayMethod, string> = { card: 'Carte bancaire', paypal: 'PayPal', sepa: 'Prélèvement SEPA' }
+/** Réglage général du coach. La clé Stripe elle-même n'est jamais renvoyée. */
+export interface OnlinePayments {
+  mode: 'test' | 'live' | null
+  enabled: boolean
+  methods: PayMethod[]
+  /** Moyens activés dans le compte Stripe à la dernière vérification. */
+  available: PayMethod[]
+}
 
 export const euros = (cents: number) => (cents / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })
 

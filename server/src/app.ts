@@ -5,18 +5,17 @@ import Fastify, { type FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import {
   addDays, formatDate, formatLong, mondayOf, normalizeName, todayIso, STATUSES,
-  type AthleteProfile, type Dashboard, type OnlinePayments, type Synthesis, type User,
+  type AthleteProfile, type Dashboard, type Synthesis, type User,
 } from '@cruxplan/shared'
 import { checkPassword, hashPassword, issueCode, issueToken, normalizeCode, sha, userFromToken } from './auth.ts'
 import { importBank, parseBank } from './bank.ts'
-import { closeCheckout, exclusive, openCheckout, RETURN_PAGE, syncCheckouts } from './checkout.ts'
+import { closeCheckout, closeOpen, exclusive, getSettings, openCheckout, removeKey, RETURN_PAGE, saveSettings, stripeOf, syncCheckouts } from './checkout.ts'
 import type { Db } from './db.ts'
 import * as S from './schemas.ts'
 import {
   ApiError, asTemplate, athleteRow, createNextPayment, getMoves, getPayments, getWeek, getWorkouts, insertWorkout, isPublished,
   listAthletes, notFound, notify, rowToAthlete, rowToExercise, saveWeekPlan, updateWorkout,
 } from './store.ts'
-import type { Stripe } from './stripe.ts'
 
 declare module 'fastify' {
   interface FastifyRequest { user: User }
@@ -32,8 +31,7 @@ const parse = <T extends z.ZodType>(schema: T, data: unknown): z.output<T> => {
   throw new ApiError(400, issue.message.startsWith('Invalid') || issue.message.startsWith('Too') ? `Champ incorrect : ${issue.path.join(' › ')}` : issue.message)
 }
 
-export function buildApp(db: Db, opts: { logger?: boolean; stripe?: Stripe | null } = {}) {
-  const stripe = opts.stripe ?? null
+export function buildApp(db: Db, opts: { logger?: boolean; http?: typeof fetch } = {}) {
   // Un seul relais de confiance : le proxy inverse du NAS. Au-delà, l'adresse annoncée pourrait être falsifiée.
   const app = Fastify({ logger: opts.logger ?? false, disableRequestLogging: true, trustProxy: (_addr, hop) => hop < 1, bodyLimit: 2 * 1024 * 1024 })
   app.register(cors, { origin: APP_ORIGINS, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] })
@@ -176,8 +174,10 @@ export function buildApp(db: Db, opts: { logger?: boolean; stripe?: Stripe | nul
         })
         return { ok: true }
       })
-      coach.get('/api/payments', async req => getPayments(db, !!stripe, 'a.coach_id = ?', req.user.id))
-      coach.get('/api/payments/online', async (): Promise<{ mode: OnlinePayments }> => ({ mode: stripe?.mode ?? 'off' }))
+      coach.get('/api/payments', async req => getPayments(db, 'a.coach_id = ?', req.user.id))
+      coach.get('/api/payments/online', async req => getSettings(db, req.user.id))
+      coach.put('/api/payments/online', strict, async req => saveSettings(db, opts.http, req.user.id, parse(S.onlinePayments, req.body)))
+      coach.delete('/api/payments/online', async req => { await removeKey(db, opts.http, req.user.id); return { ok: true } })
       coach.get('/api/dashboard', async req => dashboard(db, req.user.id))
     })
 
@@ -210,6 +210,7 @@ export function buildApp(db: Db, opts: { logger?: boolean; stripe?: Stripe | nul
         const b = parse(S.patchAthlete, req.body)
         const id = aid(req)
         if (b.email && db.get('SELECT 1 AS x FROM users WHERE email = ? AND id <> ?', b.email, id)) throw new ApiError(409, 'Cette adresse e-mail est déjà utilisée')
+        if (b.payMethods !== undefined) await closeOpen(db, opts.http, 'a.user_id', id)
         db.tx(() => {
           const set = (table: string, key: string, col: string, v: string | number | undefined) =>
             v !== undefined && db.run(`UPDATE ${table} SET ${col} = ? WHERE ${key} = ?`, v, id)
@@ -221,6 +222,7 @@ export function buildApp(db: Db, opts: { logger?: boolean; stripe?: Stripe | nul
           set('athletes', 'user_id', 'coach_notes', b.coachNotes)
           set('athletes', 'user_id', 'plan', b.plan)
           set('athletes', 'user_id', 'price_cents', b.priceCents)
+          if (b.payMethods !== undefined) db.run('UPDATE athletes SET pay_methods = ? WHERE user_id = ?', b.payMethods && JSON.stringify(b.payMethods), id)
           set('athletes', 'user_id', 'synthesis', b.synthesis && JSON.stringify(b.synthesis))
         })
         return rowToAthlete(athleteRow(db, id)!, true)
@@ -431,19 +433,21 @@ export function buildApp(db: Db, opts: { logger?: boolean; stripe?: Stripe | nul
       // Règlements
       one.get('/payments', async req => {
         // De retour de la page de paiement, l'athlète doit voir le nouvel état tout de suite.
-        if (stripe) await syncCheckouts(db, stripe, aid(req)).catch(e => { if (!(e instanceof ApiError)) app.log.error(e) })
-        return getPayments(db, !!stripe, 'p.athlete_id = ?', aid(req))
+        await syncCheckouts(db, opts.http, aid(req)).catch(e => app.log.error(e))
+        return getPayments(db, 'p.athlete_id = ?', aid(req))
       })
       one.post('/payments/:id/checkout', { ...strict, preHandler: athleteOnly }, async req => {
         const { native } = parse(S.checkout, req.body)
         const id = parse(S.id, params(req).id)
-        if (!stripe) throw new ApiError(409, 'Le paiement en ligne n’est pas activé')
         if (!db.get('SELECT 1 AS x FROM payments WHERE id = ? AND athlete_id = ?', id, aid(req))) throw notFound()
+        const stripe = stripeOf(db, aid(req), opts.http)
+        if (!stripe) throw new ApiError(409, 'Le paiement en ligne n’est pas activé. Vois avec ton coach.')
         const local = /^localhost(:|$)/.test(req.host)
         return openCheckout(db, stripe, id, req.user.email, `${local ? 'http' : 'https'}://${req.host}${native ? '/paiement/retour' : '/app/#/compte/reglements'}`)
       })
       /** Avant de changer un règlement, ferme sa page de paiement : l'athlète ne doit pas pouvoir payer l'ancien montant ou payer deux fois. */
-      const change = <T>(id: number, fn: () => T) => exclusive(db, id, async () => {
+      const change = <T>(athleteId: number, id: number, fn: () => T) => exclusive(db, id, async () => {
+        const stripe = stripeOf(db, athleteId, opts.http)
         if (stripe) await closeCheckout(db, stripe, id)
         return fn()
       })
@@ -462,7 +466,7 @@ export function buildApp(db: Db, opts: { logger?: boolean; stripe?: Stripe | nul
         const find = () => db.get('SELECT * FROM payments WHERE id = ? AND athlete_id = ?', id, aid(req))
         const seen = find()
         if (!seen) throw notFound()
-        return change(id, () => {
+        return change(aid(req), id, () => {
           const old = find()
           if (!old) throw notFound()
           if (old.checkout_state === 'paid' && seen.checkout_state !== 'paid') throw new ApiError(409, 'L’athlète vient de payer en ligne. Recharge ses règlements.')
@@ -480,7 +484,7 @@ export function buildApp(db: Db, opts: { logger?: boolean; stripe?: Stripe | nul
         const id = parse(S.id, params(req).id)
         const find = () => db.get('SELECT checkout_state FROM payments WHERE id = ? AND athlete_id = ?', id, aid(req))
         if (!find()) throw notFound()
-        return change(id, () => {
+        return change(aid(req), id, () => {
           if (find()?.checkout_state) throw new ApiError(409, 'Ce règlement a été payé en ligne : garde-le dans l’historique.')
           db.run('DELETE FROM payments WHERE id = ?', id)
           return { ok: true }
@@ -501,7 +505,7 @@ function dashboard(db: Db, coachId: number): Dashboard {
   const published = new Set(db.all('SELECT athlete_id, monday FROM week_plans WHERE published = 1').map(r => `${r.athlete_id}|${r.monday}`))
   const visible = recent.filter(w => published.has(`${w.athleteId}|${mondayOf(w.date)}`))
   const ref = (w: (typeof recent)[number]) => ({ athleteId: w.athleteId, athleteName: athletes.get(w.athleteId)!, workoutId: w.id })
-  const payments = getPayments(db, false, 'a.coach_id = ?', coachId)
+  const payments = getPayments(db, 'a.coach_id = ?', coachId)
   const sum = (list: typeof payments) => list.reduce((t, p) => t + p.amountCents, 0)
 
   const unpublished: Dashboard['unpublished'] = []

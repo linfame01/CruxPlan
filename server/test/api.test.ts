@@ -7,7 +7,6 @@ import { importBank, parseBank } from '../src/bank.ts'
 import { syncCheckouts } from '../src/checkout.ts'
 import { Db } from '../src/db.ts'
 import { paymentReminders } from '../src/jobs.ts'
-import { createStripe } from '../src/stripe.ts'
 
 let db: Db
 let app: ReturnType<typeof buildApp>
@@ -246,15 +245,18 @@ test('déplacer un exercice et copier une séance vers un autre athlète', async
 /** Faux Stripe : mêmes adresses et mêmes champs que la vraie API. */
 function fakeStripe() {
   const sessions = new Map<string, any>()
-  const state = { sessions, down: false, last: () => [...sessions.values()].at(-1)! }
+  const state = { sessions, down: false, status: 0, active: ['card', 'paypal', 'sepa_debit', 'link'], last: () => [...sessions.values()].at(-1)! }
   const http = (async (url: string, init: RequestInit) => {
     if (state.down) throw new Error('réseau')
     await new Promise(r => setTimeout(r, 2))
     const id = new URL(url).pathname.split('/')[4]
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+    if (state.status) return reply({ error: { type: 'x' } }, state.status)
+    if (url.includes('/v1/payment_intents')) return reply({ data: [] })
     if (!id) {
       const f = Object.fromEntries(init.body as URLSearchParams)
-      const s = { id: `cs_test_${sessions.size + 1}`, url: 'https://checkout.stripe.com/c/pay/x', status: 'open', payment_status: 'unpaid', payment_intent: null, amount_total: Number(f['line_items[0][price_data][unit_amount]']), form: f }
+      const s = { id: `cs_test_${sessions.size + 1}`, url: 'https://checkout.stripe.com/c/pay/x', status: 'open', payment_status: 'unpaid', payment_intent: null, amount_total: Number(f['line_items[0][price_data][unit_amount]']), form: f,
+        payment_method_types: state.active.filter(t => Object.entries(f).some(([k, v]) => k.startsWith('allowed_payment_method_types') && v === t)) }
       sessions.set(s.id, s)
       return reply(s)
     }
@@ -266,11 +268,12 @@ function fakeStripe() {
     }
     return reply(s)
   }) as typeof fetch
-  return Object.assign(state, { stripe: createStripe('rk_test_x', http) })
+  return Object.assign(state, { http })
 }
 async function payable() {
   const fake = fakeStripe()
-  app = buildApp(db, { stripe: fake.stripe })
+  app = buildApp(db, { http: fake.http })
+  await ok(coach, 'PUT', '/api/payments/online', { key: 'rk_test_x', enabled: true, methods: ['card', 'paypal', 'sepa'] })
   const a = await athlete('a')
   await ok(coach, 'PATCH', a.url, { plan: 'Mensuelle', priceCents: 9000 })
   const p = { label: 'Janvier', amountCents: 9000, due: addDays(todayIso(), -2), status: 'pending', paidAt: null }
@@ -279,10 +282,12 @@ async function payable() {
   const [{ id }] = await list()
   return { fake, a, p, list, one: `${a.url}/payments/${id}`, pay: (native = false) => call(a.token, 'POST', `${a.url}/payments/${id}/checkout`, { native }) }
 }
+const offered = (s: any) => Object.keys(s.form).filter(k => k.startsWith('allowed_payment_method_types')).map(k => s.form[k])
 const paidOnline = { status: 'complete', payment_status: 'paid' }
 
 test('paiement en ligne : désactivé sans clé, réservé à l’athlète concerné', async () => {
   const a = await athlete('sans')
+  expect(await ok(coach, 'GET', '/api/payments/online')).toEqual({ mode: null, enabled: false, methods: [], available: [] })
   await ok(coach, 'POST', `${a.url}/payments`, { label: 'X', amountCents: 9000, due: monday, status: 'pending', paidAt: null })
   const [row] = await ok(a.token, 'GET', `${a.url}/payments`)
   expect(row.payable).toBe(false)
@@ -299,12 +304,11 @@ test('paiement en ligne confirmé : payé une seule fois, coach prévenu, éché
   const { fake, a, p, list, pay } = await payable()
   await pay(true)
   expect(fake.last().form).toMatchObject({ mode: 'payment', customer_email: 'a@example.com', 'line_items[0][price_data][currency]': 'eur', 'line_items[0][price_data][unit_amount]': '9000' })
-  // Aucun filtre : sinon PayPal ou SEPA, activés par le coach dans Stripe, n'apparaîtraient pas.
-  expect(Object.keys(fake.last().form).filter(k => k.includes('payment_method'))).toEqual([])
+  expect(offered(fake.last())).toEqual(['card', 'paypal', 'sepa_debit'])
   expect(fake.last().form.success_url).toMatch(/\/paiement\/retour$/)
   expect((await list())[0]).toMatchObject({ status: 'overdue', online: null, payable: true })
   Object.assign(fake.last(), paidOnline)
-  await Promise.all([syncCheckouts(db, fake.stripe), syncCheckouts(db, fake.stripe), list()])
+  await Promise.all([syncCheckouts(db, fake.http), syncCheckouts(db, fake.http), list()])
   expect((await list()).map((x: any) => [x.due, x.status, x.online, x.payable])).toEqual([[addMonths(p.due, 1), 'pending', null, true], [p.due, 'paid', 'paid', false]])
   const got = (await ok(coach, 'GET', '/api/notifications')).filter((n: any) => n.kind === 'payment')
   expect(got).toHaveLength(1)
@@ -350,4 +354,53 @@ test('Stripe injoignable : les règlements restent lisibles, rien n’est modifi
   fake.down = false
   fake.sessions.clear()
   expect((await list())[0]).toMatchObject({ status: 'overdue', payable: true })
+})
+
+test('réglages : clé vérifiée et jamais renvoyée, choix général et par athlète', async () => {
+  const { fake, a, pay, list } = await payable()
+  const url = '/api/payments/online'
+  const base = { enabled: true, methods: ['card', 'paypal'] }
+  expect((await call(a.token, 'GET', url)).status).toBe(403)
+  expect((await call(a.token, 'PUT', url, base)).status).toBe(403)
+  for (const key of ['sk_live_x', 'pk_test_x', 'n’importe quoi']) expect((await call(coach, 'PUT', url, { ...base, key })).status).toBe(400)
+  fake.status = 401
+  expect((await call(coach, 'PUT', url, { ...base, key: 'rk_live_y' })).body.error).toContain('refuse cette clé')
+  fake.status = 0
+  // PayPal coché mais pas activé chez Stripe : signalé au coach, pas proposé à l'athlète.
+  fake.active = ['card', 'sepa_debit']
+  expect(await ok(coach, 'PUT', url, base)).toEqual({ ...base, mode: 'test', available: ['card', 'sepa'] })
+  expect(JSON.stringify(await ok(coach, 'GET', url))).not.toContain('rk_')
+  await pay()
+  expect(offered(fake.last())).toEqual(['card'])
+
+  // Exception pour un athlète : sa page déjà ouverte est fermée, le réglage général ne le touche plus.
+  await ok(coach, 'PATCH', a.url, { payMethods: ['sepa'] })
+  expect(fake.last().status).toBe('expired')
+  expect(await ok(a.token, 'GET', a.url)).not.toHaveProperty('payMethods')
+  await pay()
+  expect(offered(fake.last())).toEqual(['sepa_debit'])
+  await ok(coach, 'PATCH', a.url, { payMethods: [] })
+  expect((await list())[0].payable).toBe(false)
+  expect((await pay()).status).toBe(409)
+  await ok(coach, 'PATCH', a.url, { payMethods: null })
+  expect((await list())[0].payable).toBe(true)
+
+  // Tout désactiver marche même si Stripe ne répond plus.
+  fake.down = true
+  await ok(coach, 'PUT', url, { ...base, enabled: false })
+  expect((await list())[0].payable).toBe(false)
+})
+
+test('la clé reste tant qu’un prélèvement attend la réponse de la banque', async () => {
+  const { fake, pay, list } = await payable()
+  const url = '/api/payments/online'
+  await pay()
+  Object.assign(fake.last(), { status: 'complete', payment_intent: { status: 'processing' } })
+  await list()
+  expect((await call(coach, 'DELETE', url)).status).toBe(409)
+  await ok(coach, 'PUT', url, { enabled: false, methods: [] })
+  Object.assign(fake.last(), paidOnline)
+  expect((await list()).at(-1).status).toBe('paid')
+  await ok(coach, 'DELETE', url)
+  expect((await ok(coach, 'GET', url)).mode).toBe(null)
 })
