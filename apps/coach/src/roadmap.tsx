@@ -1,28 +1,25 @@
-import { useRef, useState } from 'react'
-import { FileUp } from 'lucide-react'
+import { useState } from 'react'
 import { formatDate, type Athlete, type RoadmapPreview, type RoadmapResult } from '@cruxplan/shared'
 import { api, Check, go, Sheet, toast, useAction } from '@cruxplan/ui'
+import { WorkbookPicker } from './workbook-picker.tsx'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`
 
 /** Reprise de l'ancienne feuille de route Excel : aperçu, corrections de dates, puis import. */
 export function RoadmapImport({ athlete }: { athlete: Athlete }) {
-  const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<RoadmapPreview | null>(null)
   const { busy, run } = useAction()
-  const read = (picked: File) => run(async () => {
-    // Gardé en mémoire : sur Android, un fichier du cloud peut ne plus être lisible au moment de valider.
-    const f = new File([await picked.arrayBuffer()], picked.name, { type: picked.type })
+  const read = (load: () => Promise<File>) => run(async () => {
+    const f = await load()
     const form = new FormData()
     form.append('file', f)
     setPreview(await api<RoadmapPreview>('POST', `/athletes/${athlete.id}/roadmap/preview`, form))
     setFile(f)
   })
   return <section className="card">
-    <div><h2>Ancienne feuille de route</h2><p className="small muted">Reprends les séances, les retours, la fiche et les tests d’un classeur Excel. Tu vérifies tout avant l’enregistrement.</p></div>
-    <input ref={input} type="file" hidden accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={e => { const f = e.target.files?.[0]; if (f) void read(f); e.target.value = '' }} />
-    <div className="row"><button className="btn" disabled={busy} onClick={() => input.current?.click()}><FileUp />{busy ? 'Lecture en cours' : 'Choisir le fichier'}</button></div>
+    <div><h2>Ancienne feuille de route</h2><p className="small muted">Reprends les séances, les retours, la fiche et les tests d’un classeur Excel ou Google Sheets. Tu vérifies tout avant l’enregistrement.</p></div>
+    <WorkbookPicker busy={busy} onPick={read} />
     {preview && file && <PreviewSheet athlete={athlete} file={file} preview={preview} onClose={() => setPreview(null)} />}
   </section>
 }
