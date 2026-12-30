@@ -9,6 +9,7 @@ import { api, setSession } from './api.ts'
 import { Area, Choice, Confirm, Empty, euros, Loading, Num, Select, Sheet, Text, toast, useAction, when } from './components.tsx'
 import { Lines } from './charts.tsx'
 import { useQuery } from './hooks.ts'
+import logo from './logo.webp'
 
 // --- Connexion ---------------------------------------------------------------------
 
@@ -32,7 +33,7 @@ export function Login({ role, onDone }: { role: Role; onDone: () => void }) {
   }
   return (
     <main className="login">
-      <div><h1>CruxPlan</h1><p className="muted">{role === 'coach' ? 'Espace coach' : 'Ton programme d’entraînement'}</p></div>
+      <div><img className="logo" src={logo} width={720} height={437} alt="Vertical Shift, et l’intention devient mouvement" /><h1>CruxPlan</h1><p className="muted">{role === 'coach' ? 'Espace coach' : 'Ton programme d’entraînement'}</p></div>
       <form className="stack" onSubmit={submit}>
         <Text label="E-mail" type="email" autoComplete="username" value={email} onChange={setEmail} />
         {mode === 'activate' && <Text label="Code reçu de ton coach" value={code} onChange={setCode} autoComplete="one-time-code" />}

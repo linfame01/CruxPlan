@@ -26,7 +26,7 @@ export function Program({ athlete, monday: asked, unread }: { athlete: Athlete; 
 
   return (
     <div className="page narrow">
-      <Head title={monday === mondayOf(today) ? 'Cette semaine' : 'Programme'}><a className="icon" href="#/notifications" aria-label={`Notifications${unread ? `, ${unread} non lues` : ''}`}><Bell />{unread > 0 && <span className="dot">{unread}</span>}</a></Head>
+      <Head home title={monday === mondayOf(today) ? 'Cette semaine' : 'Programme'}><a className="icon" href="#/notifications" aria-label={`Notifications${unread ? `, ${unread} non lues` : ''}`}><Bell />{unread > 0 && <span className="dot">{unread}</span>}</a></Head>
       <div className="row between"><button className="icon" aria-label="Semaine précédente" onClick={() => goReplace(`/semaine/${addDays(monday, -7)}`)}><ChevronLeft /></button>
         <b className="num">{formatDate(monday)} au {formatDate(addDays(monday, 6))}</b><button className="icon" aria-label="Semaine suivante" onClick={() => goReplace(`/semaine/${addDays(monday, 7)}`)}><ChevronRight /></button></div>
       {(stale || waiting > 0) && <div className="notice small"><WifiOff size={18} /><span>{stale ? 'Hors ligne : dernière version connue du programme. ' : ''}{waiting > 0 && `${waiting} saisie${waiting > 1 ? 's' : ''} en attente d’envoi.`}</span></div>}

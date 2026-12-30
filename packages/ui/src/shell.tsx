@@ -7,6 +7,7 @@ import { Loading, toast, Toaster } from './components.tsx'
 import { goBack, refresh, useQuery, useRoute } from './hooks.ts'
 import { stopPush } from './push.tsx'
 import { Login } from './views.tsx'
+import mark from './logo-vs.webp'
 import './styles.css'
 
 export interface NavItem { path: string; label: string; icon: ComponentType; badge?: number }
@@ -14,13 +15,14 @@ export interface NavItem { path: string; label: string; icon: ComponentType; bad
 export function Shell({ brand, items, children }: { brand: string; items: NavItem[]; children: ReactNode }) {
   const [root = ''] = useRoute()
   return <div className="shell">
-    <nav className="nav" aria-label="Menu"><h1 className="brand">{brand}</h1>{items.map(({ path, label, icon: Icon, badge }) =>
+    <nav className="nav" aria-label="Menu"><div className="brand"><img className="mark" src={mark} width={240} height={184} alt="Vertical Shift" /><h1>{brand}</h1></div>{items.map(({ path, label, icon: Icon, badge }) =>
       <a key={path} href={`#/${path}`} aria-current={root === path ? 'page' : undefined}><Icon />{label}{!!badge && <span className="dot"><span className="sr">, non lus : </span>{badge}</span>}</a>)}</nav>
     <main>{children}</main></div>
 }
 
-export function Head({ title, back, children }: { title: string; back?: string; children?: ReactNode }) {
-  return <div className="head">{back !== undefined && <button className="icon" onClick={() => goBack(back)} aria-label="Retour"><ArrowLeft /></button>}<h1>{title}</h1>{children}</div>
+/** `home` : écran d'accueil, avec le logo quand le menu latéral ne l'affiche pas déjà. */
+export function Head({ title, back, home, children }: { title: string; back?: string; home?: boolean; children?: ReactNode }) {
+  return <div className="head">{back !== undefined && <button className="icon" onClick={() => goBack(back)} aria-label="Retour"><ArrowLeft /></button>}{home && <img className="mark" src={mark} width={240} height={184} alt="Vertical Shift" />}<h1>{title}</h1>{children}</div>
 }
 
 /** Session, rechargement automatique et envoi des saisies en attente : commun aux deux applis. */

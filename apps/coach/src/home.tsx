@@ -11,7 +11,7 @@ export function Home({ unread }: { unread: number }) {
   const { busy, run } = useAction()
   return (
     <div className="page">
-      <Head title="Aujourd’hui"><a className="icon" href="#/notifications" aria-label={`Notifications${unread ? `, ${unread} non lues` : ''}`}><Bell />{unread > 0 && <span className="dot">{unread}</span>}</a>
+      <Head home title="Aujourd’hui"><a className="icon" href="#/notifications" aria-label={`Notifications${unread ? `, ${unread} non lues` : ''}`}><Bell />{unread > 0 && <span className="dot">{unread}</span>}</a>
         <a className="icon" href="#/compte" aria-label="Mon compte"><CircleUser /></a></Head>
       {!d ? <Loading error={error} /> : <div className="grid2">
         <div className="stack">
