@@ -66,7 +66,9 @@ Pour restaurer : `sh cruxplan.sh stop`, remplacer `data/cruxplan.sqlite` par la 
 
 ## Générer les APK et le paquet serveur
 
-GitHub, onglet **Actions**, **Publier les APK**, **Run workflow**. Les deux APK et le zip du serveur arrivent dans les **Releases**. Les APK se connectent à `https://cruxplan.laurouf.com` ; l'adresse se change dans `.github/workflows/release-apk.yml` (`VITE_API_URL`).
+La version à publier est le champ `version` de `package.json`. Augmenter ce numéro dans une pull request, puis la fusionner dans `main` : GitHub teste, compile et signe, et les deux APK et le zip du serveur arrivent dans les **Releases**. Une fusion qui ne change pas ce numéro ne publie rien. Pour lancer la publication à la main : onglet **Actions**, **Publier les APK**, **Run workflow**.
+
+Les APK se connectent à `https://cruxplan.laurouf.com` ; l'adresse se change dans `.github/workflows/release-apk.yml` (`VITE_API_URL`).
 
 ### Notifications appli fermée
 
