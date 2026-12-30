@@ -35,18 +35,18 @@
 .runner-actions .btn { padding: 0 10px; white-space: nowrap; min-height: 60px; font-size: 1.1rem; }
 .runner-nav { display: flex; align-items: center; justify-content: space-between; text-align: center; }
 
-.timer { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border-radius: 0; padding: calc(12px + var(--top)) 16px calc(20px + var(--bottom)); color: #fff; background: #3a4250; }
+.timer { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border-radius: 0; padding: calc(12px + var(--top)) 16px calc(20px + var(--bottom)); color: #fff; background: #1d2530; }
 .timer[open] { display: grid; grid-template-rows: auto 1fr auto; animation: none; }
-.timer::before { background: #fff; opacity: .07; }
-.timer.work { background: #a8330b; }
-.timer.rest, .timer.restSet { background: #14506b; }
+.timer::before { background: currentColor; opacity: .07; }
+.timer.work { background: #fbb800; color: #1d2530; }
+.timer.rest, .timer.restSet { background: #005da1; }
 .timer.done { background: #0b6427; }
 .timer-main { display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; }
 .timer-kind { font-size: 1.8rem; font-weight: 750; font-stretch: 88%; }
 .timer-time { font-size: min(44vw, 34vh); line-height: .9; font-weight: 800; font-stretch: 80%; }
 .timer-count { font-size: 1.2rem; font-weight: 600; }
 .timer footer { display: flex; gap: 10px; }
-.timer-btn { min-height: 64px; min-width: 64px; padding: 0 20px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; border: 2px solid rgb(255 255 255 / .55); border-radius: 14px; background: rgb(0 0 0 / .18); color: #fff; font-size: 1.15rem; font-weight: 700; }
+.timer-btn { min-height: 64px; min-width: 64px; padding: 0 20px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; border: 2px solid color-mix(in srgb, currentColor 55%, transparent); border-radius: 14px; background: color-mix(in srgb, currentColor 10%, transparent); color: inherit; font-size: 1.15rem; font-weight: 700; }
 .timer-btn.wide { flex: 1; }
 .timer-btn:disabled { opacity: .35; }
-.timer .icon:hover { background: rgb(0 0 0 / .2); }
+.timer .icon:hover { background: color-mix(in srgb, currentColor 15%, transparent); }
