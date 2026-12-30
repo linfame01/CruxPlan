@@ -1,10 +1,12 @@
 name: Publier les APK
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       version:
-        description: "Numéro de version, par exemple 1.2.0 (vide = date du jour)"
+        description: "Numéro de version, par exemple 1.2.0 (vide = celui de package.json)"
         required: false
         type: string
 
@@ -14,11 +16,38 @@ permissions:
 concurrency: release-apk
 
 jobs:
+  # Une fusion qui ne change pas « version » dans package.json ne publie rien.
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      publish: ${{ steps.v.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: v
+        env:
+          INPUT: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${INPUT:-$(jq -r '.version // empty' package.json)}"
+          [[ "$VERSION" =~ ^[0-9A-Za-z.-]+$ ]] || { echo "::error::Version absente ou invalide : $VERSION"; exit 1; }
+          PUBLISH=true
+          TAGS="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].tag_name')"
+          if grep -qxF "v$VERSION" <<< "$TAGS"; then
+            echo "::notice::La version $VERSION est déjà publiée : rien à faire."
+            PUBLISH=false
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+
   apk:
+    needs: version
+    if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
       VITE_API_URL: https://cruxplan.laurouf.com
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -30,14 +59,6 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
-
-      - name: Choisir la version
-        env:
-          INPUT: ${{ inputs.version }}
-        run: |
-          VERSION="${INPUT:-$(date +%Y.%m.%d)-$GITHUB_RUN_NUMBER}"
-          [[ "$VERSION" =~ ^[0-9A-Za-z.-]+$ ]] || { echo "::error::Version invalide : $VERSION"; exit 1; }
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - run: npm ci
       - run: npm run typecheck
