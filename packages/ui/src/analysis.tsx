@@ -3,6 +3,7 @@ import { addDays, exerciseHistory, formatDate, mondayOf, normalizeName, STATUSES
 import { CATEGORY_LABEL, categoryColor, Choice, Empty, Loading, Select } from './components.tsx'
 import { Columns, Lines } from './charts.tsx'
 import { useQuery } from './hooks.ts'
+import { LoadChart } from './load.tsx'
 
 const PERIODS = [{ value: '4', label: '4 semaines' }, { value: '8', label: '8 semaines' }, { value: '16', label: '16 semaines' }, { value: '52', label: '1 an' }]
 
@@ -34,12 +35,11 @@ export function Analysis({ athleteId }: { athleteId: number }) {
         <div className="card stat"><span className="small muted">Séances faites</span><b className="num">{total.done} / {total.planned}</b></div>
         <div className="card stat"><span className="small muted">Temps d’entraînement</span><b className="num">{Math.floor(total.minutes / 60)} h {String(total.minutes % 60).padStart(2, '0')}</b></div>
       </div>
+      <LoadChart athleteId={athleteId} from={from} />
       <div className="grid2">
         <Columns title="Prévu et réalisé" note="Nombre de séances par semaine" labels={labels} series={[
           { key: 'p', label: 'Prévues', color: 'var(--series-1)', values: weeks.map(w => w.planned) },
           { key: 'd', label: 'Faites', color: 'var(--series-2)', values: weeks.map(w => w.done + w.partial) }]} />
-        <Columns title="Charge ressentie" note="Durée × RPE de chaque séance, additionnés sur la semaine" labels={labels}
-          series={[{ key: 'l', label: 'Charge', color: 'var(--series-1)', values: weeks.map(w => w.internalLoad) }]} />
         <Columns stacked title="Volume par type de travail" note="Séries réalisées par semaine" labels={labels}
           series={cats.map(c => ({ key: c, label: CATEGORY_LABEL[c]!, color: categoryColor(c), values: weeks.map(w => w.doneSets[c] ?? 0) }))} />
         <Lines title="Intensité ressentie" note="RPE moyen des séances, de 0 à 10" max={10} labels={labels}

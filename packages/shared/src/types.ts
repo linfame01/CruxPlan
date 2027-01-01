@@ -213,6 +213,8 @@ export interface WorkoutInput {
   title: string
   instructions: string
   plannedMinutes: number | null
+  /** Difficulté prévue de toute la séance, de 0 à 10. Absente avec un serveur antérieur à la 1.5. */
+  plannedRpe?: number | null
   items: WorkoutItemInput[]
 }
 

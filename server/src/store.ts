@@ -59,14 +59,14 @@ export function getWorkouts(db: Db, where: string, ...args: (string | number)[])
   }
   return rows.map(r => ({
     id: r.id, athleteId: r.athlete_id, date: r.date, slot: r.slot, title: r.title, instructions: r.instructions,
-    plannedMinutes: r.planned_minutes, items: items.get(r.id) ?? [],
+    plannedMinutes: r.planned_minutes, plannedRpe: r.planned_rpe, items: items.get(r.id) ?? [],
     feedback: r.fb ? { ...JSON.parse(r.fb), at: r.fb_at, seen: !!r.fb_seen } : null,
   }))
 }
 
 export function insertWorkout(db: Db, athleteId: number, w: WorkoutInput): number {
-  const { id } = db.run('INSERT INTO workouts (athlete_id, date, slot, title, instructions, planned_minutes) VALUES (?, ?, ?, ?, ?, ?)',
-    athleteId, w.date, w.slot, w.title, w.instructions, w.plannedMinutes)
+  const { id } = db.run('INSERT INTO workouts (athlete_id, date, slot, title, instructions, planned_minutes, planned_rpe) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    athleteId, w.date, w.slot, w.title, w.instructions, w.plannedMinutes, w.plannedRpe ?? null)
   w.items.forEach((it, pos) => insertItem(db, id, pos, it))
   return id
 }
@@ -86,6 +86,7 @@ export function updateWorkout(db: Db, id: number, w: WorkoutInput) {
     db.run('DELETE FROM items WHERE id = ?', itemId)
   }
   db.run('UPDATE workouts SET date = ?, slot = ?, title = ?, instructions = ?, planned_minutes = ? WHERE id = ?', w.date, w.slot, w.title, w.instructions, w.plannedMinutes, id)
+  if (w.plannedRpe !== undefined) db.run('UPDATE workouts SET planned_rpe = ? WHERE id = ?', w.plannedRpe, id)
   w.items.forEach((it, pos) => {
     if (it.id && existing.has(it.id)) {
       const { id: itemId, ...data } = it
@@ -96,7 +97,7 @@ export function updateWorkout(db: Db, id: number, w: WorkoutInput) {
 
 /** Copie le prévu seulement : ni les retours de l'athlète, ni les commentaires que le coach leur a faits. */
 export const asTemplate = (w: Workout, date: string): WorkoutInput => ({
-  date, slot: w.slot, title: w.title, instructions: w.instructions, plannedMinutes: w.plannedMinutes,
+  date, slot: w.slot, title: w.title, instructions: w.instructions, plannedMinutes: w.plannedMinutes, plannedRpe: w.plannedRpe,
   items: w.items.map(({ id: _i, feedback: _f, sheet: _s, ...it }) => ({ ...it, coachComment: '' })),
 })
 

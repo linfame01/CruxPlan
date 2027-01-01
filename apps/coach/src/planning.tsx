@@ -124,7 +124,7 @@ function WorkoutCard({ w, onCopy }: { w: Workout; onCopy: () => void }) {
   return <article ref={n => { drag.setNodeRef(n); zone.setNodeRef(n) }} className={`workout ${zone.isOver ? 'over' : ''}`} style={{ opacity: drag.isDragging ? 0.4 : 1 }}>
     <div className="row" style={{ flexWrap: 'nowrap' }}><button className="grip" {...drag.attributes} {...drag.listeners} aria-label={`Déplacer ${w.title}`}><GripVertical /></button>
       <a className="grow title" href={`#/seance/${w.athleteId}/${w.id}`}>{w.title}</a><button className="icon" aria-label={`Copier ${w.title}`} onClick={onCopy}><Copy size={18} /></button></div>
-    <div className="small muted">{w.slot}{w.plannedMinutes ? `, ${w.plannedMinutes} min` : ''}</div>
+    <div className="small muted">{w.slot}{w.plannedMinutes ? `, ${w.plannedMinutes} min` : ''}{w.plannedRpe ? `, RPE ${w.plannedRpe} prévu` : ''}</div>
     {w.feedback && <span className={`badge ${statusClass(w)}`}>{STATUSES[w.feedback.status]}{w.feedback.rpe != null && `, RPE ${w.feedback.rpe}`}</span>}
     {w.items.length > 0 && <ul>{w.items.map(i => <ItemChip key={i.id} workoutId={w.id} id={i.id} name={i.name} category={i.category} />)}</ul>}
   </article>

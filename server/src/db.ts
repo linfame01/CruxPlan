@@ -67,6 +67,8 @@ const MIGRATIONS = [
   CREATE TABLE payment_settings (coach_id INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE, stripe_key TEXT NOT NULL,
     enabled INTEGER NOT NULL, methods TEXT NOT NULL, available TEXT NOT NULL);
   `,
+  // Difficulté prévue (RPE) d'une séance : avec la durée prévue, elle donne la charge prévue.
+  'ALTER TABLE workouts ADD COLUMN planned_rpe REAL',
 ]
 
 export type Row = Record<string, any>
