@@ -112,6 +112,21 @@ export async function closeOpen(db: Db, http: Http | undefined, where: 'a.coach_
   }
 }
 
+/** Avant de supprimer un athlète : ferme ses pages de paiement, et refuse si de l'argent est en route ou vient d'arriver. */
+export async function settleBeforeDelete(db: Db, http: Http | undefined, athleteId: number) {
+  const stripe = stripeOf(db, athleteId, http)
+  if (!stripe) return
+  const count = (state: string) => db.get('SELECT COUNT(*) AS n FROM payments WHERE athlete_id = ? AND checkout_state = ?', athleteId, state)!.n as number
+  const paid = count('paid')
+  // Tous les règlements à payer, pas seulement les pages ouvertes : l'une d'elles peut être en train de s'ouvrir.
+  for (const { id } of db.all("SELECT id FROM payments WHERE athlete_id = ? AND status = 'pending'", athleteId)) {
+    await exclusive(db, id, () => closeCheckout(db, stripe, id))
+  }
+  if (count('paid') > paid) throw new ApiError(409, 'L’athlète vient de payer en ligne. Vérifie ses règlements avant de le supprimer.')
+  if (count('processing')) throw new ApiError(409, 'Un prélèvement est en cours de confirmation par la banque. Attends son résultat avant de supprimer cet athlète.')
+  if (count('open')) throw new ApiError(409, 'L’athlète est en train de payer en ligne. Réessaie dans quelques minutes.')
+}
+
 export function getSettings(db: Db, coachId: number): OnlinePayments {
   const s = db.get('SELECT * FROM payment_settings WHERE coach_id = ?', coachId)
   if (!s) return { mode: null, enabled: false, methods: [], available: [] }

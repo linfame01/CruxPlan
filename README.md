@@ -21,6 +21,13 @@ Le serveur sert aussi les deux applis en version web : `/app/` pour les athlète
 
 Ces droits sont vérifiés par le serveur. Le prévu et le réalisé sont stockés dans des tables séparées : un retour n'écrase jamais la programmation. L'athlète ne voit une semaine qu'une fois publiée par le coach.
 
+## Archiver ou supprimer un athlète
+
+Dans l'appli coach, fiche de l'athlète, onglet **Profil** :
+
+- décocher **Athlète actif** l'archive : il ne peut plus se connecter, son historique est gardé et il peut être réactivé ;
+- **Supprimer définitivement** efface son compte et toutes ses données, règlements compris, après avoir écrit son nom. C'est irréversible. Les sauvegardes quotidiennes du NAS le contiennent encore pendant 14 jours. Un prélèvement en cours de confirmation bloque la suppression.
+
 ## Installer le serveur sur le NAS (Synology DS220j, sans Docker)
 
 Il faut DSM 7.2 ou plus récent. Le serveur occupe environ 70 Mo de mémoire au démarrage et jusqu'à 145 Mo à l'usage, imports Excel compris. Dans le Moniteur de ressources, il apparaît sous le nom `node`.
@@ -122,6 +129,12 @@ base64 < ~/cruxplan.jks | tr -d '\n'
 **3. Garder une copie** de `cruxplan.jks` et de son mot de passe en lieu sûr, hors du dépôt. GitHub ne les réaffiche jamais, et sans eux il n'est plus possible de mettre à jour les applis installées.
 
 La release suivante sera signée avec cette clé. Les versions déjà installées avec une clé provisoire sont à désinstaller une dernière fois.
+
+## Fiches d'exercice
+
+Chaque exercice de la banque peut avoir une fiche, lue dans l'appli par le coach et par l'athlète, y compris hors ligne pour une séance déjà ouverte. Le coach la modifie dans l'écran **Exercices** ; la correction apparaît aussi dans les séances déjà créées.
+
+Pour reprendre des fiches Word : importer d'abord la banque, dont l'onglet `INVENTAIRE FICHES` indique quel fichier va avec quel exercice, puis **Exercices > Importer les fiches** et choisir les `.zip` téléchargés depuis Google Drive, sans les extraire. Les fichiers sont lus sur l'appareil et seul leur texte est envoyé au NAS. Les images ne sont pas reprises.
 
 ## Reprendre une ancienne feuille de route (Excel ou Google Sheets)
 

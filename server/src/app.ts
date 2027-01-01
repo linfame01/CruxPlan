@@ -9,14 +9,14 @@ import {
 } from '@cruxplan/shared'
 import { checkPassword, hashPassword, issueCode, issueToken, normalizeCode, sha, userFromToken } from './auth.ts'
 import { importBank, parseBank } from './bank.ts'
-import { closeCheckout, closeOpen, exclusive, getSettings, openCheckout, removeKey, RETURN_PAGE, saveSettings, stripeOf, syncCheckouts } from './checkout.ts'
+import { closeCheckout, closeOpen, exclusive, getSettings, openCheckout, removeKey, RETURN_PAGE, saveSettings, settleBeforeDelete, stripeOf, syncCheckouts } from './checkout.ts'
 import type { Db } from './db.ts'
 import { downloadSheet } from './google-sheet.ts'
 import { importRoadmap, parseRoadmap, previewRoadmap } from './roadmap.ts'
 import * as S from './schemas.ts'
 import {
   ApiError, asTemplate, athleteRow, createNextPayment, getMoves, getPayments, getWeek, getWorkouts, insertWorkout, isPublished,
-  listAthletes, notFound, notify, rowToAthlete, rowToExercise, saveWeekPlan, updateWorkout,
+  listAthletes, listExercises, notFound, notify, rowToAthlete, rowToExercise, saveWeekPlan, updateWorkout, withSheets,
 } from './store.ts'
 
 declare module 'fastify' {
@@ -119,9 +119,17 @@ export function buildApp(db: Db, opts: { logger?: boolean; http?: typeof fetch }
     // L'athlète reçoit le contenu des exercices de ses séances, pas toute la banque.
     api.register(async bank => {
       bank.addHook('preHandler', coachOnly)
-      bank.get('/api/exercises', async () => db.all('SELECT * FROM exercises WHERE archived = 0 ORDER BY category, name').map(rowToExercise))
+      bank.get('/api/exercises', async () => listExercises(db))
+      bank.get('/api/exercises/:id', async req => {
+        const row = db.get('SELECT * FROM exercises WHERE id = ?', parse(S.id, params(req).id))
+        if (!row) throw notFound()
+        return rowToExercise(row)
+      })
       const save = (id: number | null, body: unknown) => {
-        const { category, name, ...data } = parse(S.exercise, body)
+        const { category, name, ...fields } = parse(S.exercise, body)
+        const old = id == null ? undefined : db.get('SELECT data FROM exercises WHERE id = ?', id)
+        const { sheet, sheetFile } = old ? JSON.parse(old.data) : {}
+        const data = { ...fields, sheet: fields.sheet ?? sheet, sheetFile }
         const key = normalizeName(name)
         const clash = db.get('SELECT id, archived FROM exercises WHERE category = ? AND key = ?', category, key)
         if (clash && clash.id !== id) {
@@ -137,6 +145,12 @@ export function buildApp(db: Db, opts: { logger?: boolean; http?: typeof fetch }
       bank.delete('/api/exercises/:id', async req => {
         db.run('UPDATE exercises SET archived = 1 WHERE id = ?', parse(S.id, params(req).id))
         return { ok: true }
+      })
+      bank.post('/api/exercises/sheets', async req => {
+        const { sheets } = parse(S.fiches, req.body)
+        let saved = 0
+        db.tx(() => { for (const s of sheets) saved += db.run("UPDATE exercises SET data = json_set(data, '$.sheet', ?) WHERE id = ?", s.sheet, s.id).changes })
+        return { saved }
       })
       bank.post('/api/exercises/import', async req => {
         const file = await req.file()
@@ -212,7 +226,7 @@ export function buildApp(db: Db, opts: { logger?: boolean; http?: typeof fetch }
       const workoutOf = (req: FastifyRequest, wid = params(req).wid) => {
         const w = getWorkouts(db, 'w.id = ? AND w.athlete_id = ?', parse(S.id, wid), aid(req))[0]
         if (!w || (req.user.role === 'athlete' && !isPublished(db, w.athleteId, w.date))) throw notFound()
-        return w
+        return withSheets(db, w)
       }
 
       one.get('/', async req => rowToAthlete(athleteRow(db, aid(req))!, req.user.role === 'coach'))
@@ -236,6 +250,17 @@ export function buildApp(db: Db, opts: { logger?: boolean; http?: typeof fetch }
           set('athletes', 'user_id', 'synthesis', b.synthesis && JSON.stringify(b.synthesis))
         })
         return rowToAthlete(athleteRow(db, id)!, true)
+      })
+      /** Suppression définitive : tout ce qui concerne l'athlète part avec son compte. Pour le garder, le coach l'archive (active = false). */
+      one.delete('/', { preHandler: coachOnly }, async req => {
+        const id = aid(req)
+        await settleBeforeDelete(db, opts.http, id)
+        db.tx(() => {
+          // Les notifications du coach nomment l'athlète et ne sont pas liées à son compte par la base.
+          db.run('DELETE FROM notifications WHERE athlete_id = ?', id)
+          db.run("DELETE FROM users WHERE id = ? AND role = 'athlete'", id)
+        })
+        return { ok: true }
       })
       one.post('/code', { preHandler: coachOnly }, async req => ({ code: issueCode(db, aid(req)) }))
       one.put('/profile', async req => {

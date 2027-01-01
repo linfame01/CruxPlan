@@ -167,6 +167,37 @@ test('accès limité et compte désactivé', async () => {
   expect((await call(a.token, 'GET', '/api/me')).status).toBe(401)
 })
 
+test('supprimer un athlète efface tout ce qui le concerne, et rien d’autre', async () => {
+  const a = await athlete('a')
+  const b = await athlete('b')
+  for (const x of [a, b]) {
+    await publish(x.url)
+    const w = await ok(coach, 'POST', `${x.url}/workouts`, workout())
+    await ok(x.token, 'PUT', `${x.url}/workouts/${w.id}/feedback`, { workout: feedback, items: { [w.items[0].id]: itemFb } })
+    await ok(x.token, 'POST', `${x.url}/messages`, { text: 'Bonjour', workoutId: w.id })
+    await ok(x.token, 'POST', `${x.url}/moves`, { workoutId: (await ok(coach, 'POST', `${x.url}/workouts`, workout())).id, toDate: addDays(monday, 1), toSlot: 'Soir', reason: '' })
+    await ok(coach, 'POST', `${x.url}/payments`, { label: 'Mois', amountCents: 5000, due: monday, status: 'pending', paidAt: null })
+  }
+  const tables = db.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").map(t => t.name as string)
+  const counts = () => Object.fromEntries(tables.map(t => [t, db.get(`SELECT COUNT(*) AS n FROM ${t}`)!.n as number]))
+  const before = counts()
+  expect((await call(a.token, 'DELETE', a.url)).status).toBe(403)
+  expect((await call(b.token, 'DELETE', a.url)).status).toBe(404)
+  expect(counts()).toEqual(before)
+
+  await ok(coach, 'DELETE', a.url)
+  // Les deux athlètes avaient les mêmes données : il en reste exactement la moitié, plus le compte et la session du coach.
+  const coachOwn: Record<string, number> = { users: 1, tokens: 1 }
+  for (const t of tables) expect(counts()[t], t).toBe((before[t]! + (coachOwn[t] ?? 0)) / 2)
+  expect((await call(a.token, 'GET', '/api/me')).status).toBe(401)
+  expect((await call(coach, 'DELETE', a.url)).status).toBe(404)
+  expect((await ok(coach, 'GET', '/api/athletes')).map((x: any) => x.id)).toEqual([b.id])
+  expect((await ok(coach, 'GET', '/api/notifications')).every((n: any) => n.athleteId === b.id)).toBe(true)
+  await ok(coach, 'GET', '/api/dashboard')
+  // Son adresse e-mail peut resservir.
+  await athlete('a')
+})
+
 test('règlement payé : échéance suivante créée une seule fois, rappels sans doublon', async () => {
   const a = await athlete('a')
   await ok(coach, 'PATCH', a.url, { plan: 'Mensuelle', priceCents: 9000 })
@@ -220,15 +251,42 @@ test('import de la banque : titres ignorés, colonnes dans le désordre, mise à
   d.addRow(['EXERCICE', 'OBJECTIF / QUALITÉ', 'DESCRIPTION', 'CONSIGNE', 'MODALITÉS', 'FICHE DÉTAILLÉE'])
   d.addRow(['FORCE DE BASE'])
   d.addRow(['FONDATION', 'Force', 'desc', 'cons', '6 séries × 30 s — R : 3 min', { text: 'Ouvrir', hyperlink: 'https://example.com/f' }])
+  const inv = wb.addWorksheet('INVENTAIRE FICHES')
+  inv.getRow(5).values = ['DOIGT', 'FONDATION', 'Existante', 'BASE.docx']
   const r = wb.addWorksheet('RENFO')
   r.addRow(['EXERCICE', 'VIDÉO', 'OBJECTIF', 'DESCRIPTION'])
   r.addRow(['TRX', 'https://youtu.be/x', '', 'desc'])
   const list = parseBank(Buffer.from(await wb.xlsx.writeBuffer()))
   expect(list).toHaveLength(2)
-  expect(list[0]).toMatchObject({ name: 'FONDATION', zone: 'Doigts : force', material: 'Poutre', sheetUrl: 'https://example.com/f', timer: { work: 30, sets: 6, restSets: 180 } })
+  expect(list[0]).toMatchObject({ name: 'FONDATION', zone: 'Doigts : force', material: 'Poutre', sheetUrl: 'https://example.com/f', sheetFile: 'BASE.docx', timer: { work: 30, sets: 6, restSets: 180 } })
   expect(list[1]).toMatchObject({ videoUrl: 'https://youtu.be/x' })
   expect(importBank(db, list)).toEqual({ added: 2, updated: 0 })
   expect(importBank(db, list)).toEqual({ added: 0, updated: 2 })
+})
+
+test('fiches : enregistrées en lot, lues par l’athlète dans ses séances, jamais perdues', async () => {
+  const a = await athlete('a')
+  await publish(a.url)
+  const body = { category: 'DOIGT', name: 'FONDATION', objective: '', description: '', instructions: '', modalities: '', intensity: '', progression: '', zone: '', material: '', videoUrl: '', sheetUrl: '', timer: null }
+  const { id } = await ok(coach, 'POST', '/api/exercises', body)
+  const w = await ok(coach, 'POST', `${a.url}/workouts`, workout({ items: [item('FONDATION', { exerciseId: id }), item('LIBRE')] }))
+  expect(await ok(coach, 'POST', '/api/exercises/sheets', { sheets: [{ id, sheet: 'OBJECTIF' }, { id: 999, sheet: 'x' }] })).toEqual({ saved: 1 })
+  expect((await call(a.token, 'POST', '/api/exercises/sheets', { sheets: [] })).status).toBe(403)
+  expect((await call(a.token, 'GET', `/api/exercises/${id}`)).status).toBe(403)
+  const seen = async () => (await ok(a.token, 'GET', `${a.url}/workouts/${w.id}`)).items.map((i: any) => i.sheet)
+  expect(await seen()).toEqual(['OBJECTIF', ''])
+  const [listed] = await ok(coach, 'GET', '/api/exercises')
+  expect(listed).toMatchObject({ hasSheet: true })
+  expect(listed).not.toHaveProperty('sheet')
+  // Une ancienne appli enregistre sans la fiche, puis la banque est réimportée.
+  await ok(coach, 'PUT', `/api/exercises/${id}`, body)
+  importBank(db, [{ ...body, sheetFile: 'F.docx' }])
+  expect(await ok(coach, 'GET', `/api/exercises/${id}`)).toMatchObject({ sheet: 'OBJECTIF', sheetFile: 'F.docx' })
+  await ok(coach, 'PUT', `/api/exercises/${id}`, { ...body, sheet: 'CORRIGÉ' })
+  expect(await seen()).toEqual(['CORRIGÉ', ''])
+  // La copie d'une séance suit toujours la banque : le texte n'est pas recopié.
+  await ok(coach, 'POST', `${a.url}/workouts/${w.id}/duplicate`, { date: monday, slot: 'Midi' })
+  expect(db.all('SELECT data FROM items').some(r => r.data.includes('CORRIGÉ'))).toBe(false)
 })
 
 test('déplacer un exercice et copier une séance vers un autre athlète', async () => {
@@ -490,4 +548,25 @@ test('la clé reste tant qu’un prélèvement attend la réponse de la banque',
   expect((await list()).at(-1).status).toBe('paid')
   await ok(coach, 'DELETE', url)
   expect((await ok(coach, 'GET', url)).mode).toBe(null)
+})
+
+test('supprimer un athlète : page de paiement fermée, refus si de l’argent est en route', async () => {
+  const { fake, a, pay } = await payable()
+  await pay()
+  fake.down = true
+  expect((await call(coach, 'DELETE', a.url)).status).toBe(502)
+  fake.down = false
+  Object.assign(fake.last(), { status: 'complete', payment_intent: { status: 'processing' } })
+  expect((await call(coach, 'DELETE', a.url)).body.error).toContain('prélèvement')
+  Object.assign(fake.last(), paidOnline)
+  // Le coach apprend d'abord qu'il vient d'être payé ; sa deuxième demande passe.
+  expect((await call(coach, 'DELETE', a.url)).body.error).toContain('vient de payer')
+  await ok(coach, 'DELETE', a.url)
+})
+
+test('supprimer un athlète ferme sa page de paiement encore ouverte', async () => {
+  const { fake, a, pay } = await payable()
+  await pay()
+  await ok(coach, 'DELETE', a.url)
+  expect(fake.last().status).toBe('expired')
 })

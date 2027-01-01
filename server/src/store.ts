@@ -16,7 +16,19 @@ export class ApiError extends Error {
 }
 export const notFound = () => new ApiError(404, 'Introuvable')
 
-export const rowToExercise = (r: Row) => ({ id: r.id, category: r.category, name: r.name, ...JSON.parse(r.data) })
+export const rowToExercise = (r: Row) => ({ id: r.id, category: r.category, name: r.name, sheet: '', ...JSON.parse(r.data) })
+/** Sans le texte des fiches : la banque en compte des centaines. */
+export const listExercises = (db: Db) => db.all('SELECT * FROM exercises WHERE archived = 0 ORDER BY category, name').map(r => {
+  const { sheet, ...e } = rowToExercise(r)
+  return { ...e, hasSheet: !!sheet }
+})
+
+/** Joint les fiches lues dans la banque, pas copiées : une correction du coach vaut aussi pour les séances déjà créées. */
+export function withSheets(db: Db, w: Workout): Workout {
+  const ids = w.items.flatMap(i => i.exerciseId ?? [])
+  const sheets = new Map(db.all("SELECT id, json_extract(data, '$.sheet') AS sheet FROM exercises WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids)).map(r => [r.id as number, r.sheet as string | null]))
+  return { ...w, items: w.items.map(i => ({ ...i, sheet: sheets.get(i.exerciseId!) ?? '' })) }
+}
 
 const ATHLETE_SQL = 'SELECT a.*, u.name, u.email, u.active, u.password IS NOT NULL AS activated FROM athletes a JOIN users u ON u.id = a.user_id'
 
@@ -85,7 +97,7 @@ export function updateWorkout(db: Db, id: number, w: WorkoutInput) {
 /** Copie le prévu seulement : ni les retours de l'athlète, ni les commentaires que le coach leur a faits. */
 export const asTemplate = (w: Workout, date: string): WorkoutInput => ({
   date, slot: w.slot, title: w.title, instructions: w.instructions, plannedMinutes: w.plannedMinutes,
-  items: w.items.map(({ id: _i, feedback: _f, ...it }) => ({ ...it, coachComment: '' })),
+  items: w.items.map(({ id: _i, feedback: _f, sheet: _s, ...it }) => ({ ...it, coachComment: '' })),
 })
 
 export function getWeek(db: Db, athleteId: number, monday: string) {

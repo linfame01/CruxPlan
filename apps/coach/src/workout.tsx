@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, ExternalLink, Pencil, Plus, Trash2, Video } from 'lucide-react'
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, Video } from 'lucide-react'
 import {
   formatLong, guessTimer, SECTIONS, SLOTS, STATUSES,
   type Exercise, type ItemFeedback, type Slot, type Workout, type WorkoutInput, type WorkoutItemInput,
 } from '@cruxplan/shared'
-import { api, Area, Choice, Confirm, Empty, Field, goBack, Head, Loading, Messages, Num, Sheet, Swatch, Text, useAction, useQuery } from '@cruxplan/ui'
+import { api, Area, Choice, Confirm, Empty, FicheButton, Field, goBack, Head, Loading, Messages, Num, Sheet, Swatch, Text, useAction, useQuery } from '@cruxplan/ui'
 import { ExerciseList } from './bank.tsx'
 import { describeTimer, TimerEditor } from './timer-editor.tsx'
 
@@ -12,7 +12,7 @@ import { describeTimer, TimerEditor } from './timer-editor.tsx'
 const drafts = new Map<number, WorkoutInput>()
 
 const toInput = (w: Workout): WorkoutInput => ({
-  date: w.date, slot: w.slot, title: w.title, instructions: w.instructions, plannedMinutes: w.plannedMinutes, items: w.items.map(({ feedback: _f, ...i }) => i),
+  date: w.date, slot: w.slot, title: w.title, instructions: w.instructions, plannedMinutes: w.plannedMinutes, items: w.items.map(({ feedback: _f, sheet: _s, ...i }) => i),
 })
 const blankItem: WorkoutItemInput = { exerciseId: null, category: '', name: '', section: 'Corps de séance', description: '', instructions: '', modalities: '', effort: '', sets: '', reps: '', load: '', restSets: '', restNext: '', videoUrl: '', sheetUrl: '', timer: null, coachComment: '' }
 const fromExercise = (e: Exercise): WorkoutItemInput => ({
@@ -76,7 +76,7 @@ export function WorkoutPage({ athleteId, id, me }: { athleteId: number; id: numb
           {it.id && done && <Comment key={it.coachComment} url={`${base}/items/${it.id}/comment`} value={it.coachComment} onSaved={t => draft && setItem(i, { ...it, coachComment: t })} />}
           <div className="row"><button className="btn" onClick={() => setEditing(i)}><Pencil />Modifier</button>
             {!done && <button className="btn danger" onClick={() => set({ items: v.items.filter((_, k) => k !== i) })}><Trash2 />Retirer</button>}
-            {it.videoUrl && <a className="btn" href={it.videoUrl} target="_blank" rel="noreferrer"><Video />Vidéo</a>}{it.sheetUrl && <a className="btn" href={it.sheetUrl} target="_blank" rel="noreferrer"><ExternalLink />Fiche</a>}</div>
+            {it.videoUrl && <a className="btn" href={it.videoUrl} target="_blank" rel="noreferrer"><Video />Vidéo</a>}<FicheButton name={it.name} sheet={w.items.find(x => x.id === it.id)?.sheet} url={it.sheetUrl} /></div>
         </section>
       })}
       <div className="row"><button className="btn grow" onClick={() => setPicking(true)}><Plus />Depuis la banque</button>

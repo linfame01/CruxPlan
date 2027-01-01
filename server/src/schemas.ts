@@ -3,6 +3,7 @@ import { DAY_AVAILABILITY, FATIGUE, PAY_METHODS, PLANS, SLOTS } from '@cruxplan/
 
 const short = z.string().trim().max(300)
 const long = z.string().trim().max(8000)
+const fiche = z.string().trim().max(20_000)
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().startsWith(s)
 export const date = z.string().refine(isDate, 'Date invalide')
 export const monday = date.refine(s => new Date(`${s}T00:00:00Z`).getUTCDay() === 1, 'La semaine doit commencer un lundi')
@@ -25,7 +26,10 @@ export const changePassword = z.object({ current: z.string().max(200), password 
 export const exercise = z.object({
   category: short.min(1), name: short.min(1, 'Le nom est obligatoire'), objective: long, description: long, instructions: long, modalities: long,
   intensity: long, progression: long, zone: short, material: short, videoUrl: url, sheetUrl: url, timer,
+  // Absente quand une appli antérieure à la 1.4 enregistre : la fiche est alors conservée.
+  sheet: fiche.optional(),
 })
+export const fiches = z.object({ sheets: z.array(z.object({ id, sheet: fiche.min(1) })).max(1000) })
 
 export const newAthlete = z.object({ name: short.min(1, 'Le nom est obligatoire'), email })
 const payMethods = z.array(z.enum(PAY_METHODS)).max(PAY_METHODS.length)
