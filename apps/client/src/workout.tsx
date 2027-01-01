@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { CalendarClock, Check as CheckIcon, ChevronLeft, ChevronRight, CircleCheck, ExternalLink, Play, Timer, Video, X } from 'lucide-react'
+import { CalendarClock, Check as CheckIcon, ChevronLeft, ChevronRight, CircleCheck, Play, Timer, Video, X } from 'lucide-react'
 import {
   emptyItemFeedback, FATIGUE, formatLong, leadingNumber, parseRest, SLOTS, STATUSES, todayIso,
   type ItemFeedback, type MoveRequest, type Slot, type TimerConfig, type Workout, type WorkoutFeedback, type WorkoutItem, type WorkoutStatus,
 } from '@cruxplan/shared'
-import { api, Area, CATEGORY_LABEL, Check, Choice, go, goBack, goReplace, Head, Loading, Messages, Num, pendingWrite, queuePut, refresh, Scale, Sheet, Swatch, Text, toast, useAction, useDebounced, useQuery, ApiError } from '@cruxplan/ui'
+import { api, Area, CATEGORY_LABEL, Check, Choice, FicheButton, go, goBack, goReplace, Head, Loading, Messages, Num, pendingWrite, queuePut, refresh, Scale, Sheet, Swatch, Text, toast, useAction, useDebounced, useQuery, ApiError } from '@cruxplan/ui'
 import { TimerScreen } from './timer.tsx'
 
 interface Payload { workout: WorkoutFeedback | null; items: Record<string, ItemFeedback> }
@@ -137,7 +137,7 @@ function Runner({ items, index, feedback, saved, onChange, onGo, onClose, onEnd 
         {main.length > 0 && <dl className="facts big">{main.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
         {more.length > 0 && <dl className="facts">{more.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
         {it.coachComment && <div className="notice"><div><b>Ton coach</b><p className="pre">{it.coachComment}</p></div></div>}
-        {(it.videoUrl || it.sheetUrl) && <div className="row">{it.videoUrl && <a className="btn" href={it.videoUrl} target="_blank" rel="noreferrer"><Video />Vidéo</a>}{it.sheetUrl && <a className="btn" href={it.sheetUrl} target="_blank" rel="noreferrer"><ExternalLink />Fiche</a>}</div>}
+        {(it.videoUrl || it.sheetUrl || it.sheet) && <div className="row">{it.videoUrl && <a className="btn" href={it.videoUrl} target="_blank" rel="noreferrer"><Video />Vidéo</a>}<FicheButton name={it.name} sheet={it.sheet} url={it.sheetUrl} /></div>}
         {(it.instructions || it.description) && <details className="card"><summary>Comment faire</summary><div className="stack">{it.description && <p className="pre">{it.description}</p>}{it.instructions && <div><h3>Consignes</h3><p className="pre">{it.instructions}</p></div>}</div></details>}
         {fb.done && <section ref={retour} className="card retour"><div className="row between"><h2>Mon retour</h2><span className="small muted" role="status">{saved}</span></div>
           <Scale label="Effort ressenti (RPE)" low="Aucun effort" high="Maximum" value={fb.rpe} onChange={rpe => onChange(it.id, { rpe })} />

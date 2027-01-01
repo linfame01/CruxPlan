@@ -179,3 +179,9 @@ h3 .swatch { margin-right: 4px; }
 .login { min-height: 100dvh; display: grid; place-content: center; grid-template-columns: min(400px, 100%); padding: 24px; gap: 24px; }
 .login h1 { font-size: 2.6rem; }
 @media (prefers-reduced-motion: no-preference) { dialog[open] { animation: up .18s ease-out; } @keyframes up { from { transform: translateY(24px); opacity: 0; } } }
+
+/* Fiche d'exercice */
+.fiche { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.fiche h3 { margin-top: 10px; color: var(--accent); }
+.fiche b { color: var(--muted); font-size: .8125rem; margin-right: 4px; }
+.fiche ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; }

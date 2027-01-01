@@ -23,6 +23,11 @@ export interface Exercise {
   videoUrl: string
   sheetUrl: string
   timer: TimerConfig | null
+  /** Texte de la fiche (voir fiche.ts). Absent des listes, où `hasSheet` dit seulement si elle existe. */
+  sheet?: string
+  hasSheet?: boolean
+  /** Fichier Word d'origine, d'après l'inventaire de la banque. */
+  sheetFile?: string
 }
 
 // --- Fiche athlète -------------------------------------------------------------
@@ -195,7 +200,12 @@ export interface ItemFeedback {
   notes: string
 }
 
-export interface WorkoutItem extends WorkoutItemInput { id: number; feedback: ItemFeedback | null }
+export interface WorkoutItem extends WorkoutItemInput {
+  id: number
+  feedback: ItemFeedback | null
+  /** Fiche actuelle de l'exercice dans la banque, jointe à l'ouverture d'une séance. */
+  sheet?: string
+}
 
 export interface WorkoutInput {
   date: string

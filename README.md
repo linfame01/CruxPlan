@@ -123,6 +123,12 @@ base64 < ~/cruxplan.jks | tr -d '\n'
 
 La release suivante sera signée avec cette clé. Les versions déjà installées avec une clé provisoire sont à désinstaller une dernière fois.
 
+## Fiches d'exercice
+
+Chaque exercice de la banque peut avoir une fiche, lue dans l'appli par le coach et par l'athlète, y compris hors ligne pour une séance déjà ouverte. Le coach la modifie dans l'écran **Exercices** ; la correction apparaît aussi dans les séances déjà créées.
+
+Pour reprendre des fiches Word : importer d'abord la banque, dont l'onglet `INVENTAIRE FICHES` indique quel fichier va avec quel exercice, puis **Exercices > Importer les fiches** et choisir les `.zip` téléchargés depuis Google Drive, sans les extraire. Les fichiers sont lus sur l'appareil et seul leur texte est envoyé au NAS. Les images ne sont pas reprises.
+
 ## Reprendre une ancienne feuille de route (Excel ou Google Sheets)
 
 Dans l'appli coach : créer l'athlète, ouvrir sa fiche, onglet **Profil**, puis, sous « Ancienne feuille de route », choisir un fichier Excel ou coller un lien Google Sheets. Un aperçu montre ce qui sera repris ; rien n'est enregistré avant validation.

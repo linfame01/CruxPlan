@@ -20,6 +20,12 @@ export function parseBank(file: Buffer): Draft[] {
     if (n > 8) extra.set(normalizeName(row.get(2) ?? ''), { zone: row.get(1) ?? '', material: row.get(5) ?? '' })
   }
 
+  // Le fichier de la fiche ne porte pas toujours le nom de l'exercice : l'inventaire fait le lien.
+  const files = new Map<string, string>()
+  for (const [n, row] of sheet('INVENTAIRE FICHES')?.rows ?? []) {
+    if (n > 4 && row.get(4)) files.set(`${row.get(1)}|${normalizeName(row.get(2) ?? '')}`, row.get(4)!)
+  }
+
   const out = new Map<string, Draft>()
   for (const category of CATEGORIES) {
     const ws = sheet(category)
@@ -49,7 +55,7 @@ export function parseBank(file: Buffer): Draft[] {
         category, name, objective: get('objective'), description: get('description'), instructions: get('instructions'),
         modalities, intensity: get('intensity'), progression: get('progression'),
         zone: extra.get(key)?.zone ?? '', material: extra.get(key)?.material ?? '',
-        videoUrl: link('video'), sheetUrl: link('sheet'),
+        videoUrl: link('video'), sheetUrl: link('sheet'), sheetFile: files.get(`${category}|${key}`) ?? '',
         timer: guessTimer(modalities),
       })
     }
@@ -68,8 +74,9 @@ export function importBank(db: Db, list: Draft[]): { added: number; updated: num
       const old = db.get('SELECT id, data FROM exercises WHERE category = ? AND key = ?', category, key)
       if (old) {
         // Un chrono réglé dans l'appli l'emporte sur celui deviné depuis le texte.
-        const timer = JSON.parse(old.data).timer ?? data.timer
-        db.run('UPDATE exercises SET name = ?, data = ?, archived = 0 WHERE id = ?', name, JSON.stringify({ ...data, timer }), old.id)
+        const before = JSON.parse(old.data)
+        const timer = before.timer ?? data.timer
+        db.run('UPDATE exercises SET name = ?, data = ?, archived = 0 WHERE id = ?', name, JSON.stringify({ ...data, timer, sheet: before.sheet, sheetFile: data.sheetFile || before.sheetFile }), old.id)
         updated++
       } else {
         db.run('INSERT INTO exercises (category, name, key, data) VALUES (?, ?, ?, ?)', category, name, key, JSON.stringify(data))
