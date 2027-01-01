@@ -9,7 +9,7 @@ import {
 } from '@cruxplan/shared'
 import { checkPassword, hashPassword, issueCode, issueToken, normalizeCode, sha, userFromToken } from './auth.ts'
 import { importBank, parseBank } from './bank.ts'
-import { closeCheckout, closeOpen, exclusive, getSettings, openCheckout, removeKey, RETURN_PAGE, saveSettings, stripeOf, syncCheckouts } from './checkout.ts'
+import { closeCheckout, closeOpen, exclusive, getSettings, openCheckout, removeKey, RETURN_PAGE, saveSettings, settleBeforeDelete, stripeOf, syncCheckouts } from './checkout.ts'
 import type { Db } from './db.ts'
 import { downloadSheet } from './google-sheet.ts'
 import { importRoadmap, parseRoadmap, previewRoadmap } from './roadmap.ts'
@@ -236,6 +236,17 @@ export function buildApp(db: Db, opts: { logger?: boolean; http?: typeof fetch }
           set('athletes', 'user_id', 'synthesis', b.synthesis && JSON.stringify(b.synthesis))
         })
         return rowToAthlete(athleteRow(db, id)!, true)
+      })
+      /** Suppression définitive : tout ce qui concerne l'athlète part avec son compte. Pour le garder, le coach l'archive (active = false). */
+      one.delete('/', { preHandler: coachOnly }, async req => {
+        const id = aid(req)
+        await settleBeforeDelete(db, opts.http, id)
+        db.tx(() => {
+          // Les notifications du coach nomment l'athlète et ne sont pas liées à son compte par la base.
+          db.run('DELETE FROM notifications WHERE athlete_id = ?', id)
+          db.run("DELETE FROM users WHERE id = ? AND role = 'athlete'", id)
+        })
+        return { ok: true }
       })
       one.post('/code', { preHandler: coachOnly }, async req => ({ code: issueCode(db, aid(req)) }))
       one.put('/profile', async req => {

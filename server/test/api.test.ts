@@ -167,6 +167,37 @@ test('accès limité et compte désactivé', async () => {
   expect((await call(a.token, 'GET', '/api/me')).status).toBe(401)
 })
 
+test('supprimer un athlète efface tout ce qui le concerne, et rien d’autre', async () => {
+  const a = await athlete('a')
+  const b = await athlete('b')
+  for (const x of [a, b]) {
+    await publish(x.url)
+    const w = await ok(coach, 'POST', `${x.url}/workouts`, workout())
+    await ok(x.token, 'PUT', `${x.url}/workouts/${w.id}/feedback`, { workout: feedback, items: { [w.items[0].id]: itemFb } })
+    await ok(x.token, 'POST', `${x.url}/messages`, { text: 'Bonjour', workoutId: w.id })
+    await ok(x.token, 'POST', `${x.url}/moves`, { workoutId: (await ok(coach, 'POST', `${x.url}/workouts`, workout())).id, toDate: addDays(monday, 1), toSlot: 'Soir', reason: '' })
+    await ok(coach, 'POST', `${x.url}/payments`, { label: 'Mois', amountCents: 5000, due: monday, status: 'pending', paidAt: null })
+  }
+  const tables = db.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").map(t => t.name as string)
+  const counts = () => Object.fromEntries(tables.map(t => [t, db.get(`SELECT COUNT(*) AS n FROM ${t}`)!.n as number]))
+  const before = counts()
+  expect((await call(a.token, 'DELETE', a.url)).status).toBe(403)
+  expect((await call(b.token, 'DELETE', a.url)).status).toBe(404)
+  expect(counts()).toEqual(before)
+
+  await ok(coach, 'DELETE', a.url)
+  // Les deux athlètes avaient les mêmes données : il en reste exactement la moitié, plus le compte et la session du coach.
+  const coachOwn: Record<string, number> = { users: 1, tokens: 1 }
+  for (const t of tables) expect(counts()[t], t).toBe((before[t]! + (coachOwn[t] ?? 0)) / 2)
+  expect((await call(a.token, 'GET', '/api/me')).status).toBe(401)
+  expect((await call(coach, 'DELETE', a.url)).status).toBe(404)
+  expect((await ok(coach, 'GET', '/api/athletes')).map((x: any) => x.id)).toEqual([b.id])
+  expect((await ok(coach, 'GET', '/api/notifications')).every((n: any) => n.athleteId === b.id)).toBe(true)
+  await ok(coach, 'GET', '/api/dashboard')
+  // Son adresse e-mail peut resservir.
+  await athlete('a')
+})
+
 test('règlement payé : échéance suivante créée une seule fois, rappels sans doublon', async () => {
   const a = await athlete('a')
   await ok(coach, 'PATCH', a.url, { plan: 'Mensuelle', priceCents: 9000 })
@@ -490,4 +521,25 @@ test('la clé reste tant qu’un prélèvement attend la réponse de la banque',
   expect((await list()).at(-1).status).toBe('paid')
   await ok(coach, 'DELETE', url)
   expect((await ok(coach, 'GET', url)).mode).toBe(null)
+})
+
+test('supprimer un athlète : page de paiement fermée, refus si de l’argent est en route', async () => {
+  const { fake, a, pay } = await payable()
+  await pay()
+  fake.down = true
+  expect((await call(coach, 'DELETE', a.url)).status).toBe(502)
+  fake.down = false
+  Object.assign(fake.last(), { status: 'complete', payment_intent: { status: 'processing' } })
+  expect((await call(coach, 'DELETE', a.url)).body.error).toContain('prélèvement')
+  Object.assign(fake.last(), paidOnline)
+  // Le coach apprend d'abord qu'il vient d'être payé ; sa deuxième demande passe.
+  expect((await call(coach, 'DELETE', a.url)).body.error).toContain('vient de payer')
+  await ok(coach, 'DELETE', a.url)
+})
+
+test('supprimer un athlète ferme sa page de paiement encore ouverte', async () => {
+  const { fake, a, pay } = await payable()
+  await pay()
+  await ok(coach, 'DELETE', a.url)
+  expect(fake.last().status).toBe('expired')
 })
