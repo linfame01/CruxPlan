@@ -10,7 +10,7 @@ import { getWorkouts, insertWorkout, rowToExercise, saveWeekPlan } from './store
 import { openWorkbook, type Sheet } from './xlsx.ts'
 
 interface Item { input: Omit<WorkoutItemInput, 'exerciseId' | 'category' | 'timer'>; feedback: ItemFeedback | null }
-interface Session { key: string; title: string; date: string; slot: Slot; dated: boolean; items: Item[]; feedback: WorkoutFeedback | null }
+interface Session { key: string; plannedMinutes: number | null; plannedRpe: number | null; title: string; date: string; slot: Slot; dated: boolean; items: Item[]; feedback: WorkoutFeedback | null }
 interface Week { label: string; monday: string; plan: WeekPlan; checkin: WeekCheckin | null; sessions: Session[] }
 interface Test extends TestInput { key: string; dated: boolean }
 export interface Roadmap {
@@ -129,13 +129,33 @@ function readPlanning(s: Sheet) {
   return out
 }
 
+type Planned = Pick<Session, 'plannedMinutes' | 'plannedRpe'>
+/** Onglet CHARGE : durée et RPE prévus des séances, par clé (« S5-2 »). */
+function readLoads(s: Sheet) {
+  const out = new Map<string, Planned>()
+  const head = findRow(s, 'SEMAINE')
+  const number = (v: string, max: number) => { const n = leadingNumber(v); return n != null && n > 0 && n <= max ? n : null }
+  for (const [col, title] of s.rows.get(head) ?? []) {
+    const n = /^PREVUSEANCE(\d+)$/.exec(norm(title))?.[1]
+    // Titre fusionné sur deux colonnes : seule celle de la durée compte, le RPE est juste à droite.
+    if (!n || !norm(cell(s, head + 1, col)).startsWith('DUREE')) continue
+    for (const r of sortedRows(s)) {
+      const week = r > head + 1 && /^S\s*(\d+)$/i.exec(cell(s, r, 1))?.[1]
+      if (!week) continue
+      const minutes = number(cell(s, r, col), 1440)
+      out.set(`S${Number(week)}-${n}`, { plannedMinutes: minutes && Math.round(minutes), plannedRpe: number(cell(s, r, col + 1), 10) })
+    }
+  }
+  return out
+}
+
 /** Colonnes du tableau de séances, reconnues par leur en-tête. */
 const COLUMNS: [string, string][] = [
   ['name', 'EXERCICE'], ['video', 'VIDEO'], ['description', 'FICHE'], ['instructions', 'CONSIGNES'], ['modalities', 'MODALITES'], ['effort', 'RERRPE'],
   ['sets', 'SERIES'], ['restSets', 'REPOSINTERSERIES'], ['restNext', 'REPOSINTEREXERCICES'], ['load', 'CHARGE'], ['rpe', 'RPE0'], ['notes', 'NOTES'], ['comment', 'COMMENTAIRES'],
 ]
 
-function readWeek(s: Sheet, label: string, monday: string, plan: WeekPlan, warnings: string[]): Week {
+function readWeek(s: Sheet, label: string, monday: string, plan: WeekPlan, loads: Map<string, Planned>, warnings: string[]): Week {
   const dayRow = findRow(s, 'Jour')
   const dayCols = DAYS.map(d => [...(s.rows.get(dayRow) ?? [])].filter(([, v]) => norm(v) === norm(d)).map(([c]) => c).sort((a, b) => a - b)[0] ?? 0)
   const daily = (r: number, d: number) => (r && dayCols[d] ? cell(s, r, dayCols[d]) : '')
@@ -238,7 +258,7 @@ function readWeek(s: Sheet, label: string, monday: string, plan: WeekPlan, warni
     busy.add(day)
     previous = { day, slot: known?.slot ?? previous.slot }
     sessions.push({
-      key: `${label}-${n}`, title: `Séance ${n}`, date: addDays(monday, day), slot: previous.slot, dated: !!known, items: list,
+      ...(loads.get(`${label}-${n}`) ?? { plannedMinutes: null, plannedRpe: null }), key: `${label}-${n}`, title: `Séance ${n}`, date: addDays(monday, day), slot: previous.slot, dated: !!known, items: list,
       feedback: readReview(s, n) ?? (list.some(i => i.feedback)
         ? { status: 'done', minutes: null, rpe: null, fatigue: '', muscleFatigue: '', form: null, motivation: null, pain: '', comment: '' } : null),
     })
@@ -318,6 +338,8 @@ export function parseRoadmap(file: Buffer, today: string): Roadmap | null {
 
   if (profile) readProfile(profile, out)
   const plans = planning ? readPlanning(planning) : new Map<string, never>()
+  const charge = byName('CHARGE')
+  const loads = charge ? readLoads(charge) : new Map<string, Planned>()
   for (const { name, label } of tabs) {
     const s = sheet(name)!
     const p = plans.get(label)
@@ -326,7 +348,7 @@ export function parseRoadmap(file: Buffer, today: string): Roadmap | null {
       if (findRow(s, 'PROGRAMMATION ·')) out.warnings.push(`Semaine ${label} : date de début introuvable, semaine non reprise.`)
       continue
     }
-    const week = readWeek(s, label, mondayOf(date), p?.plan ?? emptyWeekPlan(), out.warnings)
+    const week = readWeek(s, label, mondayOf(date), p?.plan ?? emptyWeekPlan(), loads, out.warnings)
     plans.delete(label)
     if (!week.sessions.length && !p?.filled && !week.checkin) continue
     week.plan.published = week.sessions.length > 0 && !p?.hidden
@@ -405,7 +427,7 @@ export function importRoadmap(db: Db, athleteId: number, r: Roadmap, choices: Ro
       for (const s of sessions) {
         const date = choices.dates[s.key] ?? s.date
         const id = insertWorkout(db, athleteId, {
-          date, slot: s.slot, title: s.title, instructions: '', plannedMinutes: null,
+          date, slot: s.slot, title: s.title, instructions: '', plannedMinutes: s.plannedMinutes, plannedRpe: s.plannedRpe,
           items: s.items.map(({ input }) => {
             const e = bank.get(normalizeName(input.name))
             return {

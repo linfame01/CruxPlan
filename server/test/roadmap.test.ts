@@ -43,6 +43,9 @@ async function workbook(): Promise<Buffer> {
     C29: 'EXO B', P29: 4, C59: 'Adaptée', C60: 75, C61: 8, C62: 'Élevée', C63: 'Non', C64: 'Dur',
   })
   put(wb.getWorksheet('S2')!, { C11: 'SEANCE 1', E11: 'SÉANCE 2 (SEMAINE DERNIÈRE)' })
+  const l = wb.addWorksheet('CHARGE')
+  put(l, { A3: 'Première semaine du graphique', B3: 1, A7: 'SEMAINE', D7: 'PRÉVU · SÉANCE 1', F7: 'PRÉVU · SÉANCE 2', L7: 'CHARGE DE LA SEMAINE', A8: 'Semaine', D8: 'Durée (min)', E8: 'RPE', F8: 'Durée (min)', G8: 'RPE', A9: 'S1', D9: 90, E9: 7.5, F9: 60 })
+  for (const range of ['A7:C7', 'D7:E7', 'F7:G7']) l.mergeCells(range)
   const t = wb.addWorksheet('TEST 1')
   put(t, { A1: '📅 Date', B2: 60, C1: '📝 Notes', D1: 'En forme', B7: 'Suspension semi-arqué', C7: 20, B27: 'Gainage', C27: 'Planche', E27: '🏅 niveau', C28: 30, E28: '⏱️ sec', B32: 'Repeaters 7s / 3s\n60% de la charge max', E32: '✍️ RÉSULTAT (nb reps)', C33: 48, E33: 25 })
   t.mergeCells('D1:F2')
@@ -105,12 +108,13 @@ test('import : prévu, retours, fiche et tests repris, sans notification ni doub
 
   const seen = await get(athlete, `/workouts${RANGE}`)
   expect(seen.map((w: any) => w.date)).toEqual(['2026-01-06', '2026-01-09'])
-  expect(seen[0]).toMatchObject({ slot: 'Soir', feedback: { status: 'partial', minutes: 75, rpe: 8, fatigue: 'Élevée', pain: '', comment: 'Dur', seen: true } })
+  expect(seen[0]).toMatchObject({ slot: 'Soir', plannedMinutes: 90, plannedRpe: 7.5, feedback: { status: 'partial', minutes: 75, rpe: 8, fatigue: 'Élevée', pain: '', comment: 'Dur', seen: true } })
   expect(seen[0].items[0]).toMatchObject({
     name: 'EXO A', category: 'DOIGT', exerciseId: 1, description: 'De la banque', sheetUrl: 'https://example.com/a', videoUrl: 'https://youtu.be/x', restSets: '1,5',
     coachComment: 'Bravo', timer: { work: 10, sets: 5 }, feedback: { done: true, load: '5/6/7', rpe: 7, notes: 'Bien' },
   })
   expect(seen[0].items[1]).toMatchObject({ exerciseId: null, feedback: null })
+  expect(seen[1]).toMatchObject({ plannedMinutes: 60, plannedRpe: null })
   expect(seen[1].feedback).toMatchObject({ status: 'done', rpe: null, minutes: null })
   expect(await get(coach, `/workouts${RANGE}`)).toHaveLength(3)
 

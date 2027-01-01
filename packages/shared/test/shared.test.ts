@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { addMonths, dayIndex, guessTimer, hangTargets, leadingNumber, mondayOf, parseRest, timerSteps, weeklyLoad, type Workout } from '../src/index.ts'
+import { addMonths, dayIndex, guessTimer, hangTargets, leadingNumber, mondayOf, parseRest, timerSteps, trainingLoad, weeklyLoad, type Week, type Workout } from '../src/index.ts'
 
 test('dates', () => {
   expect(mondayOf('2027-01-03')).toBe('2026-12-28')
@@ -42,6 +42,28 @@ test('charge hebdomadaire', () => {
     { ...base, id: 2, date: '2026-12-31', items: [], feedback: { ...fb, status: 'skipped' } },
   ] as unknown as Workout[]
   const [w, next] = weeklyLoad(list, '2026-12-28', '2027-01-10')
-  expect(w).toMatchObject({ planned: 2, done: 1, skipped: 1, minutes: 60, internalLoad: 420, rpe: 7, highFatigue: 1, plannedSets: { DOIGT: 10 }, doneSets: { DOIGT: 3 }, effortSeconds: 50 })
+  expect(w).toMatchObject({ planned: 2, done: 1, skipped: 1, minutes: 60, rpe: 7, highFatigue: 1, plannedSets: { DOIGT: 10 }, doneSets: { DOIGT: 3 }, effortSeconds: 50 })
   expect(next).toMatchObject({ monday: '2027-01-04', planned: 0, rpe: null })
+})
+
+test('charge prévue et réalisée : mêmes règles que l’onglet CHARGE', () => {
+  const s = (date: string, plannedMinutes: number | null, plannedRpe: number | null, feedback: object | null = null) => ({ date, plannedMinutes, plannedRpe, feedback })
+  const done = (minutes: number | null, rpe: number | null) => ({ status: 'done', minutes, rpe })
+  const list = [
+    s('2026-12-07', 60, 5, done(60, 5)),
+    s('2026-12-14', 60, 5, done(70, 5)), s('2026-12-16', 60, 5, { status: 'skipped', minutes: null, rpe: null }),
+    s('2026-12-21', 60, 5, done(90, 5)), s('2026-12-23', 60, 5, done(90, null)),
+    s('2026-12-28', 60, 6), s('2027-01-04', 100, 8), s('2027-01-11', null, 8),
+  ] as unknown as Workout[]
+  const weeks = [{ monday: '2026-12-28', plan: { microcycle: 'Décharge' } }] as unknown as Week[]
+  expect(trainingLoad(list, weeks, '2026-12-07', '2027-01-17')).toMatchObject([
+    { planned: 300, done: 300, complete: true, change: null, mark: '', average: null },
+    // Une séance annulée compte pour zéro et ne manque pas.
+    { planned: 600, done: 350, complete: true, reviewed: 2, mark: '' },
+    // Un bilan sans RPE : la semaine est incomplète, le prévu sert pour l'écart.
+    { planned: 600, done: 450, complete: false, reviewed: 1, mark: 'Hausse à surveiller' },
+    { planned: 360, done: null, deload: true, change: -0.4, mark: 'Décharge atteinte', average: 403 },
+    { planned: 800, mark: 'Hausse à surveiller', average: 528 },
+    { planned: null, change: null, mark: '', average: null },
+  ])
 })

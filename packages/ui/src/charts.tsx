@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 export interface Series { key: string; label: string; color: string; values: (number | null)[] }
-interface ChartProps { title: string; note?: string; labels: string[]; series: Series[]; format?: (n: number) => string; height?: number; legend?: boolean }
+interface ChartProps { title: string; note?: string; labels: string[]; series: Series[]; format?: (n: number) => string; height?: number; legend?: boolean
+  /** Deuxième ligne sous l'axe, par exemple « déch. ». */
+  sublabels?: string[]
+  /** Textes ajoutés au tableau, et à l'infobulle si `tip`. */
+  extra?: { label: string; values: string[]; tip?: boolean }[]
+  empty?: string; footer?: ReactNode }
 
 const PAD = { top: 18, right: 8, bottom: 22, left: 38 }
 
@@ -27,11 +32,12 @@ function niceMax(max: number): number {
 
 const plain = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
 
-function Frame({ title, note, labels, series, format = plain, height = 190, legend = series.length > 1, max, children }: ChartProps & { max: number; children: (g: Geo) => ReactNode }) {
+function Frame({ title, note, labels, series, format = plain, height = 190, legend = series.length > 1, max, sublabels, extra = [], footer, empty: emptyText = 'Pas encore de donnée sur cette période.', children }: ChartProps & { max: number; children: (g: Geo) => ReactNode }) {
   const [ref, width] = useWidth()
   const [hover, setHover] = useState<number | null>(null)
   const plotW = width - PAD.left - PAD.right
-  const plotH = height - PAD.top - PAD.bottom
+  const bottom = PAD.bottom + (sublabels?.some(Boolean) ? 13 : 0)
+  const plotH = height - PAD.top - bottom
   const band = plotW / Math.max(1, labels.length)
   const geo: Geo = { band, x: i => PAD.left + band * (i + 0.5), y: v => PAD.top + plotH * (1 - v / max), hover, base: PAD.top + plotH }
   const every = Math.ceil(labels.length / Math.max(1, Math.floor(plotW / 46)))
@@ -41,13 +47,14 @@ function Frame({ title, note, labels, series, format = plain, height = 190, lege
       <div><h3>{title}</h3>{note && <p className="small muted">{note}</p>}</div>
       {legend && <div className="legend">{series.map(s => <span key={s.key}><i className="swatch" style={{ background: s.color }} />{s.label}</span>)}</div>}
       <div className="chart" ref={ref}>
-        {empty ? <div className="empty">Pas encore de donnée sur cette période.</div> : <>
+        {empty ? <div className="empty">{emptyText}</div> : <>
           <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${title}. Valeurs dans le tableau ci-dessous.`} onPointerLeave={() => setHover(null)}>
             {[0, 1, 2, 3, 4].map(i => {
               const v = (max / 4) * i
               return <g key={i}><line x1={PAD.left} x2={width - PAD.right} y1={geo.y(v)} y2={geo.y(v)} stroke="var(--line)" /><text x={PAD.left - 6} y={geo.y(v) + 4} textAnchor="end">{plain(v)}</text></g>
             })}
-            {labels.map((l, i) => i % every === 0 && <text key={i} x={geo.x(i)} y={height - 5} textAnchor="middle">{l}</text>)}
+            {labels.map((l, i) => i % every === 0 && <text key={i} x={geo.x(i)} y={height - bottom + 17} textAnchor="middle">{l}</text>)}
+            {band >= 14 && sublabels?.map((l, i) => l && <text key={i} x={geo.x(i)} y={height - 5} textAnchor="middle">{l}</text>)}
             {hover !== null && <line x1={geo.x(hover)} x2={geo.x(hover)} y1={PAD.top} y2={geo.base} stroke="var(--muted)" />}
             {children(geo)}
             {labels.map((_, i) => <rect key={i} x={PAD.left + band * i} y={0} width={band} height={height} fill="transparent" onPointerMove={() => setHover(i)} onPointerDown={() => setHover(i)} />)}
@@ -56,12 +63,14 @@ function Frame({ title, note, labels, series, format = plain, height = 190, lege
             <div className="muted">{labels[hover]}</div>
             {series.filter(s => s.values[hover] != null && (series.length <= 3 || s.values[hover])).map(s =>
               <div key={s.key} className="row"><i style={{ width: 12, height: 3, background: s.color }} /><b className="num">{format(s.values[hover]!)}</b><span className="muted">{s.label}</span></div>)}
+            {extra.map(e => e.tip && e.values[hover] && <div key={e.label}><span className="muted">{e.label} :</span> {e.values[hover]}</div>)}
           </div>}
         </>}
       </div>
+      {footer}
       {!empty && <details><summary className="small">Voir le tableau</summary><div className="scroll"><table className="table num">
-        <thead><tr><th></th>{series.map(s => <th key={s.key}>{s.label}</th>)}</tr></thead>
-        <tbody>{labels.map((l, i) => <tr key={i}><td>{l}</td>{series.map(s => <td key={s.key}>{s.values[i] == null ? '–' : format(s.values[i]!)}</td>)}</tr>)}</tbody>
+        <thead><tr><th></th>{series.map(s => <th key={s.key}>{s.label}</th>)}{extra.map(e => <th key={e.label}>{e.label}</th>)}</tr></thead>
+        <tbody>{labels.map((l, i) => <tr key={i}><td>{l}</td>{series.map(s => <td key={s.key}>{s.values[i] == null ? '–' : format(s.values[i]!)}</td>)}{extra.map(e => <td key={e.label}>{e.values[i] || '–'}</td>)}</tr>)}</tbody>
       </table></div></details>}
     </section>
   )

@@ -12,7 +12,7 @@ import { describeTimer, TimerEditor } from './timer-editor.tsx'
 const drafts = new Map<number, WorkoutInput>()
 
 const toInput = (w: Workout): WorkoutInput => ({
-  date: w.date, slot: w.slot, title: w.title, instructions: w.instructions, plannedMinutes: w.plannedMinutes, items: w.items.map(({ feedback: _f, sheet: _s, ...i }) => i),
+  date: w.date, slot: w.slot, title: w.title, instructions: w.instructions, plannedMinutes: w.plannedMinutes, plannedRpe: w.plannedRpe, items: w.items.map(({ feedback: _f, sheet: _s, ...i }) => i),
 })
 const blankItem: WorkoutItemInput = { exerciseId: null, category: '', name: '', section: 'Corps de séance', description: '', instructions: '', modalities: '', effort: '', sets: '', reps: '', load: '', restSets: '', restNext: '', videoUrl: '', sheetUrl: '', timer: null, coachComment: '' }
 const fromExercise = (e: Exercise): WorkoutItemInput => ({
@@ -59,7 +59,10 @@ export function WorkoutPage({ athleteId, id, me }: { athleteId: number; id: numb
 
       <details className="card" open={v.items.length === 0}><summary>Informations de la séance</summary><div className="stack">
         <Text label="Titre" value={v.title} onChange={title => set({ title })} />
-        <div className="fields"><Text label="Date" type="date" value={v.date} onChange={date => date && set({ date })} /><Num label="Durée prévue (min)" value={v.plannedMinutes} onChange={plannedMinutes => set({ plannedMinutes })} /></div>
+        <div className="fields"><Text label="Date" type="date" value={v.date} onChange={date => date && set({ date })} /><Num label="Durée prévue (min)" value={v.plannedMinutes} onChange={plannedMinutes => set({ plannedMinutes })} />
+          {w.plannedRpe !== undefined && <Num label="RPE prévu (0 à 10)" step={0.5} value={v.plannedRpe ?? null} onChange={n => set({ plannedRpe: n == null ? null : Math.min(10, n) })} />}</div>
+        {w.plannedRpe === undefined ? <p className="small muted">Le serveur doit d’abord être mis à jour pour pouvoir noter le RPE prévu et calculer la charge prévue.</p>
+          : !!v.plannedMinutes && !!v.plannedRpe && <p className="small muted">Charge prévue : {(v.plannedMinutes * v.plannedRpe).toLocaleString('fr-FR')}</p>}
         <Choice label="Créneau" options={SLOTS} value={v.slot} onChange={s => s && set({ slot: s as Slot })} />
         <Area label="Consignes de la séance" value={v.instructions} onChange={instructions => set({ instructions })} /></div></details>
 

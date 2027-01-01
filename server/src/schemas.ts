@@ -66,7 +66,9 @@ const item = z.object({
 })
 export const workout = z.object({
   date, slot, title: short.min(1, 'La séance doit avoir un titre'), instructions: long,
-  plannedMinutes: z.number().int().min(0).max(1440).nullable(), items: z.array(item).max(60),
+  plannedMinutes: z.number().int().min(0).max(1440).nullable(),
+  // Absent quand une appli antérieure à la 1.5 enregistre : la valeur est alors conservée.
+  plannedRpe: scale.optional(), items: z.array(item).max(60),
 })
 export const move = z.object({ date, slot })
 export const duplicate = z.object({ date, slot, athleteId: id.optional() })
