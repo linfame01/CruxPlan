@@ -255,13 +255,17 @@ test('import de la banque : titres ignorés, colonnes dans le désordre, mise à
   inv.getRow(5).values = ['DOIGT', 'FONDATION', 'Existante', 'BASE.docx']
   const r = wb.addWorksheet('RENFO')
   r.addRow(['EXERCICE', 'VIDÉO', 'OBJECTIF', 'DESCRIPTION'])
-  r.addRow(['TRX', 'https://youtu.be/x', '', 'desc'])
+  r.addRow(['TRX', { formula: 'HYPERLINK("https://youtu.be/x","Voir")', result: 'Voir' }, '', 'desc'])
   const list = parseBank(Buffer.from(await wb.xlsx.writeBuffer()))
   expect(list).toHaveLength(2)
   expect(list[0]).toMatchObject({ name: 'FONDATION', zone: 'Doigts : force', material: 'Poutre', sheetUrl: 'https://example.com/f', sheetFile: 'BASE.docx', timer: { work: 30, sets: 6, restSets: 180 } })
   expect(list[1]).toMatchObject({ videoUrl: 'https://youtu.be/x' })
   expect(importBank(db, list)).toEqual({ added: 2, updated: 0 })
   expect(importBank(db, list)).toEqual({ added: 0, updated: 2 })
+  importBank(db, list.map(e => ({ ...e, zone: '', material: '', videoUrl: '', sheetUrl: '' })))
+  const [fondation, trx] = await ok(coach, 'GET', '/api/exercises')
+  expect(fondation).toMatchObject({ zone: 'Doigts : force', material: 'Poutre', sheetUrl: 'https://example.com/f' })
+  expect(trx).toMatchObject({ videoUrl: 'https://youtu.be/x' })
 })
 
 test('fiches : enregistrées en lot, lues par l’athlète dans ses séances, jamais perdues', async () => {
