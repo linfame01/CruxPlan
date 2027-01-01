@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { addDays, formatDate, mondayOf, STATUSES, todayIso, weeklyLoad, type Workout } from '@cruxplan/shared'
-import { CATEGORY_LABEL, categoryColor, Choice, Loading } from './components.tsx'
-import { Columns, Lines } from './charts.tsx'
+import { Choice, Loading } from './components.tsx'
+import { Lines } from './charts.tsx'
 import { ExerciseList } from './exercises.tsx'
 import { useQuery } from './hooks.ts'
 import { LoadChart } from './load.tsx'
@@ -18,7 +18,6 @@ export function Analysis({ athleteId }: { athleteId: number }) {
   if (!data) return <Loading error={error} />
 
   const labels = weeks.map(w => formatDate(w.monday, { day: '2-digit', month: '2-digit' }))
-  const cats = Object.keys(CATEGORY_LABEL).filter(c => weeks.some(w => w.doneSets[c]))
   const total = weeks.reduce((t, w) => ({ planned: t.planned + w.planned, done: t.done + w.done + w.partial, minutes: t.minutes + w.minutes }), { planned: 0, done: 0, minutes: 0 })
   const comments = [...data].reverse().filter(w => w.feedback).slice(0, 12)
 
@@ -30,17 +29,8 @@ export function Analysis({ athleteId }: { athleteId: number }) {
         <div className="card stat"><span className="small muted">Temps d’entraînement</span><b className="num">{Math.floor(total.minutes / 60)} h {String(total.minutes % 60).padStart(2, '0')}</b></div>
       </div>
       <LoadChart athleteId={athleteId} from={from} />
-      <div className="grid2">
-        <Columns title="Prévu et réalisé" note="Nombre de séances par semaine" labels={labels} series={[
-          { key: 'p', label: 'Prévues', color: 'var(--series-1)', values: weeks.map(w => w.planned) },
-          { key: 'd', label: 'Faites', color: 'var(--series-2)', values: weeks.map(w => w.done + w.partial) }]} />
-        <Columns stacked title="Volume par type de travail" note="Séries réalisées par semaine" labels={labels}
-          series={cats.map(c => ({ key: c, label: CATEGORY_LABEL[c]!, color: categoryColor(c), values: weeks.map(w => w.doneSets[c] ?? 0) }))} />
-        <Lines title="Intensité ressentie" note="RPE moyen des séances, de 0 à 10" max={10} labels={labels}
-          series={[{ key: 'r', label: 'RPE moyen', color: 'var(--series-1)', values: weeks.map(w => w.rpe) }]} />
-        <Columns title="Temps sous effort" note="Minutes d’effort chronométré (suspensions, maintiens) des exercices faits" labels={labels}
-          series={[{ key: 'e', label: 'Minutes', color: 'var(--series-1)', values: weeks.map(w => Math.round(w.effortSeconds / 6) / 10) }]} />
-      </div>
+      <Lines title="Intensité ressentie" note="RPE moyen des séances, de 0 à 10" max={10} labels={labels}
+        series={[{ key: 'r', label: 'RPE moyen', color: 'var(--series-1)', values: weeks.map(w => w.rpe) }]} />
 
       <ExerciseList workouts={data} from={from} to={to} />
 
