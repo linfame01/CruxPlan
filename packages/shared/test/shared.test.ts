@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { addMonths, dayIndex, guessTimer, hangTargets, leadingNumber, mondayOf, parseRest, timerSteps, trainingLoad, weeklyLoad, type Week, type Workout } from '../src/index.ts'
+import { addMonths, countsClimbs, dayIndex, doneVolume, exerciseTracking, guessTimer, hangTargets, kilos, leadingNumber, mondayOf, parseRest, plannedVolume, timerSteps, trainingLoad, weeklyLoad, type Week, type Workout, type WorkoutItem } from '../src/index.ts'
 
 test('dates', () => {
   expect(mondayOf('2027-01-03')).toBe('2026-12-28')
@@ -66,4 +66,53 @@ test('charge prévue et réalisée : mêmes règles que l’onglet CHARGE', () =
     { planned: 800, mark: 'Hausse à surveiller', average: 528 },
     { planned: null, change: null, mark: '', average: null },
   ])
+})
+
+const line = (extra: object, feedback: object | null = null) => ({
+  name: 'TRACTION', category: 'BRAS', sets: '', reps: '', load: '', effort: '', modalities: '', timer: null,
+  feedback: feedback && { done: true, load: '', sets: '', reps: '', attempts: '', rpe: null, notes: '', ...feedback }, ...extra,
+}) as unknown as WorkoutItem
+
+test('charge en kg : ni cotation ni suite de valeurs', () => {
+  expect(['+7,5 kg', '-5', '−5 kg', '12 kg par main', '6b', '5/6/7', '2/main', ''].map(kilos)).toEqual([7.5, -5, -5, 12, null, null, null, null])
+})
+
+test('volume prévu : répétitions, secondes, sinon séries', () => {
+  const v = (extra: object) => { const r = plannedVolume(line(extra)); return r && `${r.value} ${r.unit}` }
+  expect(v({ sets: '5', reps: '8–12' })).toBe('40 reps')
+  expect(v({ sets: '3', reps: '30 s' })).toBe('90 seconds')
+  expect(v({ modalities: '4 séries × 5 tractions — lest : 10 kg' })).toBe('20 reps')
+  expect(v({ modalities: '3 séries × 2 min' })).toBe('360 seconds')
+  expect(v({ sets: '5', timer: { work: 7, rest: 3, reps: 18, sets: 5, restSets: 240 } })).toBe('630 seconds')
+  expect(v({ sets: '4', reps: 'à sentir' })).toBe('4 sets')
+  expect(v({ modalities: 'au choix' })).toBeNull()
+})
+
+test('volume réalisé : ce que l’athlète a saisi, complété par le prévu', () => {
+  const v = (extra: object, fb: object) => { const r = doneVolume(line(extra, fb)); return r && `${r.value} ${r.unit}` }
+  const plan = { sets: '5', reps: '10' }
+  expect(v(plan, {})).toBe('50 reps')
+  expect(v(plan, { sets: '4' })).toBe('40 reps')
+  expect(v(plan, { sets: '3', reps: '10/8/6' })).toBe('24 reps')
+  expect(v(plan, { done: false, sets: '4' })).toBeNull()
+  const hang = { category: 'DOIGT', sets: '5', timer: { work: 7, rest: 3, reps: 18, sets: 5, restSets: 240 } }
+  expect([v(hang, { reps: '6' }), v(hang, { reps: '100' })]).toEqual(['540 seconds', '500 seconds'])
+  const climb = { category: 'FORCE ET PUISSANCE', sets: '4' }
+  expect([v(climb, { reps: '3', attempts: '12' }), v(climb, { reps: '3' }), v(climb, {})]).toEqual(['12 climbs', '3 climbs', '4 sets'])
+  expect([countsClimbs(line(climb)), countsClimbs(line({ ...climb, reps: '5' }))]).toEqual([true, false])
+})
+
+test('suivi par exercice : nombre de fois, intensité et volume', () => {
+  const w = (id: number, date: string, ...items: WorkoutItem[]) => ({ id, date, items }) as unknown as Workout
+  const plan = { sets: '5', reps: '5', load: '10 kg' }
+  const list = [
+    w(3, '2027-01-20', line(plan)),
+    w(2, '2027-01-08', line({ ...plan, name: 'Traction ' }, { load: '12 kg', sets: '4', rpe: 8 }), line({ name: 'GAINAGE', category: 'ABDOS' }, { done: false })),
+    w(1, '2027-01-04', line(plan, { load: '10', rpe: 7 })), w(4, '2027-01-09', line(plan)),
+  ]
+  const [t, g, ...rest] = exerciseTracking(list, '2027-01-10')
+  expect(rest).toEqual([])
+  expect(t).toMatchObject({ key: 'TRACTION', done: 2, planned: 3, unit: 'reps', total: 45, rpe: 7.5, last: { date: '2027-01-08', load: 12, plannedLoad: 10 } })
+  expect(t!.points.map(p => [p.workoutId, p.done])).toEqual([[1, true], [2, true], [4, false]])
+  expect(g).toMatchObject({ done: 0, planned: 1, unit: null, total: 0, last: null })
 })

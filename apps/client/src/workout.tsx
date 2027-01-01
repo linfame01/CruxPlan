@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CalendarClock, Check as CheckIcon, ChevronLeft, ChevronRight, CircleCheck, Play, Timer, Video, X } from 'lucide-react'
 import {
-  emptyItemFeedback, FATIGUE, formatLong, leadingNumber, parseRest, SLOTS, STATUSES, todayIso,
+  countsClimbs, emptyItemFeedback, FATIGUE, formatLong, leadingNumber, parseRest, SLOTS, STATUSES, todayIso,
   type ItemFeedback, type MoveRequest, type Slot, type TimerConfig, type Workout, type WorkoutFeedback, type WorkoutItem, type WorkoutStatus,
 } from '@cruxplan/shared'
 import { api, Area, CATEGORY_LABEL, Check, Choice, FicheButton, go, goBack, goReplace, Head, Loading, Messages, Num, pendingWrite, queuePut, refresh, Scale, Sheet, Swatch, Text, toast, useAction, useDebounced, useQuery, ApiError } from '@cruxplan/ui'
@@ -9,10 +9,10 @@ import { TimerScreen } from './timer.tsx'
 
 interface Payload { workout: WorkoutFeedback | null; items: Record<string, ItemFeedback> }
 
-/** Les champs de retour changent avec la nature de l'exercice. */
-const fieldsFor = (category: string): [keyof ItemFeedback & ('load' | 'sets' | 'reps' | 'attempts'), string][] => {
-  if (category === 'DOIGT') return [['load', 'Lest ou délestage (kg)'], ['sets', 'Séries faites'], ['reps', 'Durée tenue (s)']]
-  if (['TECHNIQUE', 'ENDURANCE', 'FORCE ET PUISSANCE'].includes(category)) return [['reps', 'Blocs ou voies réussis'], ['attempts', 'Essais'], ['load', 'Cotation ou charge']]
+/** Les champs de retour changent avec la nature de l'exercice et la façon dont il est prescrit. */
+const fieldsFor = (it: WorkoutItem): [keyof ItemFeedback & ('load' | 'sets' | 'reps' | 'attempts'), string][] => {
+  if (it.category === 'DOIGT') return [['load', 'Lest ou délestage (kg)'], ['sets', 'Séries faites'], ['reps', 'Durée tenue (s)']]
+  if (countsClimbs(it)) return [['reps', 'Blocs ou voies réussis'], ['attempts', 'Essais'], ['load', 'Cotation ou charge']]
   return [['load', 'Charge (kg)'], ['sets', 'Séries faites'], ['reps', 'Répétitions']]
 }
 
@@ -141,7 +141,7 @@ function Runner({ items, index, feedback, saved, onChange, onGo, onClose, onEnd 
         {(it.instructions || it.description) && <details className="card"><summary>Comment faire</summary><div className="stack">{it.description && <p className="pre">{it.description}</p>}{it.instructions && <div><h3>Consignes</h3><p className="pre">{it.instructions}</p></div>}</div></details>}
         {fb.done && <section ref={retour} className="card retour"><div className="row between"><h2>Mon retour</h2><span className="small muted" role="status">{saved}</span></div>
           <Scale label="Effort ressenti (RPE)" low="Aucun effort" high="Maximum" value={fb.rpe} onChange={rpe => onChange(it.id, { rpe })} />
-          <div className="fields" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>{fieldsFor(it.category).map(([k, label]) => <Text key={k} label={label} value={fb[k]} onChange={v => onChange(it.id, { [k]: v })} />)}</div>
+          <div className="fields" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>{fieldsFor(it).map(([k, label]) => <Text key={k} label={label} value={fb[k]} onChange={v => onChange(it.id, { [k]: v })} />)}</div>
           <Area label="Notes" placeholder="Sensations, difficultés" value={fb.notes} onChange={notes => onChange(it.id, { notes })} />
           <Check label="Exercice fait" checked={fb.done} onChange={done => onChange(it.id, { done })} /></section>}
         {fb.done && <Reperes />}

@@ -32,14 +32,14 @@ function niceMax(max: number): number {
 
 const plain = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
 
-function Frame({ title, note, labels, series, format = plain, height = 190, legend = series.length > 1, max, sublabels, extra = [], footer, empty: emptyText = 'Pas encore de donnée sur cette période.', children }: ChartProps & { max: number; children: (g: Geo) => ReactNode }) {
+function Frame({ title, note, labels, series, format = plain, height = 190, legend = series.length > 1, max, min = 0, sublabels, extra = [], footer, empty: emptyText = 'Pas encore de donnée sur cette période.', children }: ChartProps & { max: number; min?: number; children: (g: Geo) => ReactNode }) {
   const [ref, width] = useWidth()
   const [hover, setHover] = useState<number | null>(null)
   const plotW = width - PAD.left - PAD.right
   const bottom = PAD.bottom + (sublabels?.some(Boolean) ? 13 : 0)
   const plotH = height - PAD.top - bottom
   const band = plotW / Math.max(1, labels.length)
-  const geo: Geo = { band, x: i => PAD.left + band * (i + 0.5), y: v => PAD.top + plotH * (1 - v / max), hover, base: PAD.top + plotH }
+  const geo: Geo = { band, x: i => PAD.left + band * (i + 0.5), y: v => PAD.top + plotH * (1 - (v - min) / (max - min)), hover, base: PAD.top + plotH }
   const every = Math.ceil(labels.length / Math.max(1, Math.floor(plotW / 46)))
   const empty = series.every(s => s.values.every(v => !v))
   return (
@@ -50,7 +50,7 @@ function Frame({ title, note, labels, series, format = plain, height = 190, lege
         {empty ? <div className="empty">{emptyText}</div> : <>
           <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${title}. Valeurs dans le tableau ci-dessous.`} onPointerLeave={() => setHover(null)}>
             {[0, 1, 2, 3, 4].map(i => {
-              const v = (max / 4) * i
+              const v = min + ((max - min) / 4) * i
               return <g key={i}><line x1={PAD.left} x2={width - PAD.right} y1={geo.y(v)} y2={geo.y(v)} stroke="var(--line)" /><text x={PAD.left - 6} y={geo.y(v) + 4} textAnchor="end">{plain(v)}</text></g>
             })}
             {labels.map((l, i) => i % every === 0 && <text key={i} x={geo.x(i)} y={height - bottom + 17} textAnchor="middle">{l}</text>)}
@@ -107,9 +107,13 @@ export function Columns({ stacked, ...p }: ChartProps & { stacked?: boolean }) {
 
 /** Courbes. Un point absent interrompt la ligne : aucune valeur n'est inventée. */
 export function Lines(p: ChartProps & { max?: number }) {
-  const max = p.max ?? niceMax(Math.max(0, ...p.series.flatMap(s => s.values.map(v => v ?? 0))))
+  const values = p.series.flatMap(s => s.values.map(v => v ?? 0))
+  const top = p.max ?? niceMax(Math.max(0, ...values))
+  // Délestage : l'axe descend sous zéro, avec zéro au milieu ou tout en haut.
+  const low = Math.min(0, ...values)
+  const [min, max] = low >= 0 ? [0, top] : Math.max(...values) <= 0 ? [-niceMax(-low), 0] : [-niceMax(Math.max(-low, ...values)), niceMax(Math.max(-low, ...values))]
   const format = p.format ?? plain
-  return <Frame {...p} max={max}>{g => p.series.map(s => {
+  return <Frame {...p} min={min} max={max}>{g => p.series.map(s => {
     const runs: [number, number][][] = [[]]
     s.values.forEach((v, i) => v == null ? runs.push([]) : runs.at(-1)!.push([g.x(i), g.y(v)]))
     const last = s.values.findLastIndex(v => v != null)
