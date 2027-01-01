@@ -21,6 +21,13 @@ Le serveur sert aussi les deux applis en version web : `/app/` pour les athlète
 
 Ces droits sont vérifiés par le serveur. Le prévu et le réalisé sont stockés dans des tables séparées : un retour n'écrase jamais la programmation. L'athlète ne voit une semaine qu'une fois publiée par le coach.
 
+## Archiver ou supprimer un athlète
+
+Dans l'appli coach, fiche de l'athlète, onglet **Profil** :
+
+- décocher **Athlète actif** l'archive : il ne peut plus se connecter, son historique est gardé et il peut être réactivé ;
+- **Supprimer définitivement** efface son compte et toutes ses données, règlements compris, après avoir écrit son nom. C'est irréversible. Les sauvegardes quotidiennes du NAS le contiennent encore pendant 14 jours. Un prélèvement en cours de confirmation bloque la suppression.
+
 ## Installer le serveur sur le NAS (Synology DS220j, sans Docker)
 
 Il faut DSM 7.2 ou plus récent. Le serveur occupe environ 70 Mo de mémoire au démarrage et jusqu'à 145 Mo à l'usage, imports Excel compris. Dans le Moniteur de ressources, il apparaît sous le nom `node`.

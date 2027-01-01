@@ -76,7 +76,8 @@ export async function cachedGet<T>(path: string): Promise<{ data: T; stale: bool
     throw e
   }
 }
-function dropCache() {
+/** Efface les copies hors ligne de ce téléphone ; elles se refont à la prochaine lecture. */
+export function dropCache() {
   for (const k of Object.keys(localStorage)) if (k.startsWith(KEYS.cache)) localStorage.removeItem(k)
 }
 

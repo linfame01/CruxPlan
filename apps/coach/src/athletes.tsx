@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { ChevronRight, KeyRound, Plus } from 'lucide-react'
-import type { Athlete, Synthesis } from '@cruxplan/shared'
-import { Analysis, api, Area, Check, Empty, Events, go, Head, Loading, Messages, ProfileForm, Sheet, Tests, Text, toast, useAction, useQuery } from '@cruxplan/ui'
+import { ChevronRight, KeyRound, Plus, Trash2 } from 'lucide-react'
+import { normalizeName, type Athlete, type Synthesis } from '@cruxplan/shared'
+import { Analysis, api, ApiError, Area, Check, dropCache, Empty, Events, go, goReplace, Head, Loading, Messages, ProfileForm, Sheet, Tests, Text, toast, useAction, useQuery } from '@cruxplan/ui'
 import { AthletePayments } from './finance.tsx'
 import { Planning } from './planning.tsx'
 import { RoadmapImport } from './roadmap.tsx'
@@ -82,6 +82,7 @@ function Profile({ athlete: a }: { athlete: Athlete }) {
   const [coachNotes, setNotes] = useState(a.coachNotes!)
   const [active, setActive] = useState(a.active)
   const [invite, setInvite] = useState<Invite | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const { busy, run } = useAction()
   const body = { name, email, startDate, coachNotes, active }
   const dirty = (Object.keys(body) as (keyof typeof body)[]).some(k => body[k] !== a[k])
@@ -95,6 +96,29 @@ function Profile({ athlete: a }: { athlete: Athlete }) {
     </section>
     <RoadmapImport athlete={a} />
     <ProfileForm athlete={a} />
+    <section className="card"><div><h2>Supprimer l’athlète</h2><p className="small muted">Efface définitivement son compte et toutes ses données. Pour garder son historique, décoche plutôt « Athlète actif » plus haut : il sera archivé.</p></div>
+      <button className="btn danger" onClick={() => setDeleting(true)}><Trash2 />Supprimer définitivement</button></section>
+    {deleting && <DeleteAthlete athlete={a} onClose={() => setDeleting(false)} />}
     {invite && <InviteSheet invite={invite} onClose={() => setInvite(null)} />}
   </div>
+}
+
+const sameName = (a: string, b: string) => normalizeName(a) === normalizeName(b)
+
+function DeleteAthlete({ athlete: a, onClose }: { athlete: Athlete; onClose: () => void }) {
+  const [typed, setTyped] = useState('')
+  const { busy, run } = useAction()
+  const remove = () => run(async () => {
+    try { await api('DELETE', `/athletes/${a.id}`) } catch (e) {
+      // Réponse d'un serveur qui ne connaît pas encore cette action.
+      if (e instanceof ApiError && e.status === 404 && e.message === 'Not Found') throw new ApiError(404, 'Le serveur doit d’abord être mis à jour pour pouvoir supprimer un athlète.')
+      throw e
+    }
+    dropCache()
+    goReplace('/athletes')
+  }, 'Athlète supprimé')
+  return <Sheet title={`Supprimer ${a.name} ?`} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Annuler</button><button className="btn danger" disabled={busy || !sameName(typed, a.name)} onClick={remove}><Trash2 />Supprimer</button></>}>
+    <p>Son compte, ses séances, ses retours, ses tests, son agenda, ses messages et ses règlements seront effacés. Il ne pourra plus se connecter. C’est irréversible.</p>
+    <p>Si tu as besoin de ses règlements pour ta comptabilité, note-les avant.</p>
+    <Text label={`Pour confirmer, écris son nom : ${a.name}`} value={typed} onChange={setTyped} autoComplete="off" /></Sheet>
 }
