@@ -76,6 +76,8 @@ export function importBank(db: Db, list: Draft[]): { added: number; updated: num
         // Un chrono réglé dans l'appli l'emporte sur celui deviné depuis le texte.
         const before = JSON.parse(old.data)
         const timer = before.timer ?? data.timer
+        // Une case vide dans le classeur n'efface ni un lien ni un classement déjà dans l'appli.
+        for (const k of ['zone', 'material', 'videoUrl', 'sheetUrl'] as const) data[k] ||= before[k] ?? ''
         db.run('UPDATE exercises SET name = ?, data = ?, archived = 0 WHERE id = ?', name, JSON.stringify({ ...data, timer, sheet: before.sheet, sheetFile: data.sheetFile || before.sheetFile }), old.id)
         updated++
       } else {

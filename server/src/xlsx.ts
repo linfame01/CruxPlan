@@ -80,6 +80,8 @@ export function openWorkbook(file: Buffer): ((sheet: string) => Sheet | undefine
     const rels = relations(read(path.replace(/([^/]+)$/, '_rels/$1.rels')))
     const links: Sheet['links'] = new Map()
     for (const [, tag] of xml.matchAll(/<hyperlink\s([^>]*)>/g)) links.set(attr(tag!, 'ref'), rels.get(attr(tag!, 'r:id')) ?? '')
+    // Un lien peut aussi venir d'une formule =HYPERLINK("adresse"; "texte").
+    for (const [, tag, url] of xml.matchAll(/<c\s([^>]*)><f[^>]*>=?HYPERLINK\((?:"|&quot;)(https:[^"<]*?)(?:"|&quot;)/g)) links.set(attr(tag!, 'r'), decode(url!))
     return { rows, links }
   }, { names: [...paths.keys()] })
 }
