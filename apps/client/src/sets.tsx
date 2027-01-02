@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { Check as CheckIcon, Minus, Plus } from 'lucide-react'
 import { addSet, editSet, MAX_SETS, splitSides, type SetEntry } from '@cruxplan/shared'
-import { Check } from '@cruxplan/ui'
+import { Check, Gauge } from '@cruxplan/ui'
 
 export interface SetsProps { log: SetEntry[]; unit: 'reps' | 'seconds'; onChange: (log: SetEntry[]) => void }
 
@@ -51,8 +51,7 @@ export function SetList({ log, unit, onChange }: SetsProps) {
     <div className="set"><span className="small muted">Série</span><SetHead unit={unit} /></div>
     {log.map((s, i) => <div key={i} className="set"><button type="button" className="tick num" aria-pressed={s.done} aria-label={`Série ${i + 1} faite`} onClick={() => onChange(log.map((x, k) => (k === i ? { ...x, done: !x.done } : x)))}>{s.done ? <CheckIcon /> : i + 1}</button>
       <SetRow log={log} index={i} unit={unit} onChange={onChange} />
-      {s.done && <label className="set-rpe"><span className="small">RPE de la série</span><select className="input num" aria-label={`RPE, série ${i + 1}`} value={s.rpe ?? ''} onChange={e => rate(i, e.target.value === '' ? null : Number(e.target.value))}>
-        <option value="">À noter</option>{Array.from({ length: 11 }, (_, n) => <option key={n}>{n}</option>)}</select></label>}</div>)}
+      {s.done && <div className="set-rpe"><Gauge label={`RPE, série ${i + 1}`} value={s.rpe ?? null} onChange={rpe => rate(i, rpe)} /></div>}</div>)}
     <div className="row"><button type="button" className="btn" disabled={log.length >= MAX_SETS} onClick={() => onChange(addSet(log))}><Plus />Ajouter une série</button>
       {log.length > 1 && <button type="button" className="btn" onClick={() => onChange(log.slice(0, -1))}><Minus />Retirer la dernière</button>}</div>
     <Check label="Noter la gauche et la droite" checked={split} onChange={on => onChange(splitSides(log, on))} />

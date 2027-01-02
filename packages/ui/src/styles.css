@@ -135,9 +135,10 @@ textarea.input { min-height: 84px; resize: vertical; field-sizing: content; max-
 .gauge.unset::-moz-range-progress { background: none; }
 .gauge-value { font-size: 1.25rem; }
 .gauge-head { min-height: 30px; }
+.gauge-head button { margin: -5px 0 -5px auto; font-size: .875rem; }
 .gauge-ends { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
 .gauge-ends > :last-child { text-align: right; }
-.gauge-ends button { min-height: 40px; padding: 0 12px; border: 0; background: none; color: var(--accent); text-decoration: underline; }
+.gauge-ends button, .gauge-head button { min-height: 40px; padding: 0 12px; border: 0; background: none; color: var(--accent); text-decoration: underline; }
 .scale { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 3px; }
 .scale button { min-height: 42px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--sunken); font-variant-numeric: tabular-nums; }
 .scale button[aria-checked='true'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 750; }

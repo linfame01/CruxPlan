@@ -4,7 +4,7 @@ import {
   addDays, countsClimbs, emptyItemFeedback, mondayOf, plannedSets, setPlan, tickSets, FATIGUE, formatLong, leadingNumber, parseRest, SLOTS, STATUSES, todayIso, withSets,
   type ItemFeedback, type SetEntry, type MoveRequest, type Slot, type TimerConfig, type Workout, type WorkoutFeedback, type WorkoutItem, type WorkoutStatus,
 } from '@cruxplan/shared'
-import { api, Area, CATEGORY_LABEL, Check, Choice, ExerciseProgress, FicheButton, go, goBack, goReplace, Head, Loading, Messages, Num, pendingWrite, queuePut, refresh, Scale, Sheet, Swatch, Text, toast, useAction, useDebounced, useQuery, ApiError } from '@cruxplan/ui'
+import { api, Area, CATEGORY_LABEL, Check, Choice, ExerciseProgress, FicheButton, Gauge, go, goBack, goReplace, Head, Loading, Messages, Num, pendingWrite, queuePut, refresh, Scale, Sheet, Swatch, Text, toast, useAction, useDebounced, useQuery, ApiError } from '@cruxplan/ui'
 import { SetList } from './sets.tsx'
 import { TimerScreen } from './timer.tsx'
 
@@ -156,7 +156,7 @@ function Runner({ progress, perSet, items, index, feedback, saved, onChange, onG
         {progress}
         <div ref={retour} className="retour">{log && <SetList log={log} unit={plan!.unit} onChange={setLog} />}</div>
         {fb.done && <section className="card"><div className="row between"><h2>Mon retour</h2><span className="small muted" role="status">{saved}</span></div>
-          <Scale label="Effort ressenti (RPE)" low="Aucun effort" high="Maximum" value={fb.rpe} onChange={rpe => onChange(it.id, { rpe })} />
+          <Gauge label="Effort ressenti (RPE)" low="Aucun effort" high="Maximum" value={fb.rpe} onChange={rpe => onChange(it.id, { rpe })} />
           <div className="fields" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>{!log && fieldsFor(it).map(([k, label]) => <Text key={k} label={label} value={fb[k]} onChange={v => onChange(it.id, { [k]: v })} />)}</div>
           <Area label="Notes" placeholder="Sensations, difficultés" value={fb.notes} onChange={notes => onChange(it.id, { notes })} />
           <Check label="Exercice fait" checked={fb.done} onChange={done => onChange(it.id, { done })} /></section>}
