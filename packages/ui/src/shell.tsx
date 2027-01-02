@@ -10,13 +10,14 @@ import { Login } from './views.tsx'
 import mark from './logo-vs.webp'
 import './styles.css'
 
-export interface NavItem { path: string; label: string; icon: ComponentType; badge?: number }
+/** `also` : autre écran pour lequel l'entrée reste allumée. */
+export interface NavItem { path: string; also?: string; label: string; icon: ComponentType; badge?: number }
 
 export function Shell({ brand, items, children }: { brand: string; items: NavItem[]; children: ReactNode }) {
   const [root = ''] = useRoute()
   return <div className="shell">
-    <nav className="nav" aria-label="Menu"><div className="brand"><img className="mark" src={mark} width={240} height={184} alt="Vertical Shift" /><h1>{brand}</h1></div>{items.map(({ path, label, icon: Icon, badge }) =>
-      <a key={path} href={`#/${path}`} aria-current={root === path ? 'page' : undefined}><Icon />{label}{!!badge && <span className="dot"><span className="sr">, non lus : </span>{badge}</span>}</a>)}</nav>
+    <nav className="nav" aria-label="Menu"><div className="brand"><img className="mark" src={mark} width={240} height={184} alt="Vertical Shift" /><h1>{brand}</h1></div>{items.map(({ path, also, label, icon: Icon, badge }) =>
+      <a key={path} href={`#/${path}`} aria-current={root === path || root === also ? 'page' : undefined}><Icon />{label}{!!badge && <span className="dot"><span className="sr">, non lus : </span>{badge}</span>}</a>)}</nav>
     <main>{children}</main></div>
 }
 

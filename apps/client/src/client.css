@@ -71,3 +71,21 @@
 .timer-set .stepper { background: color-mix(in srgb, currentColor 12%, transparent); border-color: color-mix(in srgb, currentColor 45%, transparent); }
 .timer-set input::placeholder { color: inherit; opacity: .7; }
 .timer-set .stepper button { min-height: 56px; }
+
+.switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--sunken); border: 1px solid var(--line); }
+.switch a { min-height: 44px; display: grid; place-items: center; border-radius: 10px; color: var(--muted); font-weight: 600; text-decoration: none; }
+.switch a[aria-current] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.today-date { font-weight: 600; color: var(--muted); }
+.hero, .rest { color: #fff; border: 0; background: url('../../../packages/ui/src/mur.svg') top right / 405px 540px, linear-gradient(150deg, #005da1, #1d2530); background-blend-mode: soft-light; }
+.hero { gap: 14px; padding: 20px; }
+.hero h2 { font-size: 1.7rem; }
+.hero ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.hero .swatch { margin-right: 8px; outline: 1px solid rgb(255 255 255 / .6); }
+.hero .btn.block { min-height: 56px; font-size: 1.1rem; }
+.hero .btn:not(.primary) { background: rgb(255 255 255 / .14); border-color: rgb(255 255 255 / .5); color: #fff; }
+.rest { padding: 28px 20px; justify-items: center; text-align: center; }
+.rest > svg { width: 36px; height: 36px; color: #fbb800; }
+.rest h2 { font-size: 1.7rem; }
+.today-asks { display: grid; gap: 8px; }
+.today-asks .btn { justify-content: start; text-align: left; padding-block: 8px; }
+.today-asks svg { flex: none; }

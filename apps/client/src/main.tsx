@@ -5,12 +5,13 @@ import { Analysis, Head, Messages, mount, Notifications, Shell, Tests, usePush, 
 import { Account } from './account.tsx'
 import { Program } from './program.tsx'
 import { useReminders } from './reminders.ts'
+import { Today } from './today.tsx'
 import { WorkoutPage } from './workout.tsx'
 import './client.css'
 
 void Native.addListener('backButton', ({ canGoBack }) => (canGoBack ? history.back() : Native.exitApp())).catch(() => {})
 
-const hrefFor = (n: Pick<Notification, 'kind' | 'athleteId' | 'workoutId'>) => (n.kind === 'message' ? '#/messages' : n.kind === 'payment' ? '#/compte/reglements' : '#/')
+const hrefFor = (n: Pick<Notification, 'kind' | 'athleteId' | 'workoutId'>) => (n.kind === 'message' ? '#/messages' : n.kind === 'payment' ? '#/compte/reglements' : n.kind === 'week' || n.kind === 'move' ? '#/semaine' : '#/')
 
 // Lien « Ouvrir CruxPlan » de la page affichée après un paiement.
 void Native.addListener('appUrlOpen', ({ url }) => { if (url.startsWith('cruxplan://reglements')) location.hash = '/compte/reglements' }).catch(() => {})
@@ -30,10 +31,11 @@ function App({ me, logout }: { me: Me; logout: () => void }) {
     if (page === 'messages') return <div className="page narrow"><Head title="Messages" /><Messages athleteId={athlete.id} me={athlete.id} /></div>
     if (page === 'compte') return <Account athlete={athlete} tab={a ?? ''} logout={logout} />
     if (page === 'notifications') return <div className="page narrow"><Head title="Notifications" back="/" /><Notifications hrefFor={hrefFor} /></div>
-    return <Program athlete={athlete} monday={page === 'semaine' ? a : undefined} unread={unread.length} />
+    if (page === 'semaine') return <Program athlete={athlete} monday={a} unread={unread.length} />
+    return <Today athlete={athlete} unread={unread.length} />
   }
   return <Shell brand="CruxPlan" items={[
-    { path: '', label: 'Programme', icon: CalendarDays }, { path: 'suivi', label: 'Suivi', icon: ChartNoAxesColumn },
+    { path: '', also: 'semaine', label: 'Programme', icon: CalendarDays }, { path: 'suivi', label: 'Suivi', icon: ChartNoAxesColumn },
     { path: 'messages', label: 'Messages', icon: MessageCircle, badge: unread.filter(n => n.kind === 'message').length }, { path: 'compte', label: 'Profil', icon: CircleUser },
   ]}>{screen()}</Shell>
 }
