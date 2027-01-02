@@ -50,3 +50,24 @@
 .timer-btn.wide { flex: 1; }
 .timer-btn:disabled { opacity: .35; }
 .timer .icon:hover { background: color-mix(in srgb, currentColor 15%, transparent); }
+
+.retour:empty { display: none; }
+.sets { display: grid; gap: 10px; }
+.set { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: center; }
+.tick { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--line); background: var(--sunken); font-weight: 700; }
+.tick[aria-pressed=true] { background: var(--good); border-color: var(--good); color: var(--surface); }
+.set-values { display: grid; gap: 6px; min-width: 0; }
+.set-side, .set-head { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: center; }
+.set-side.split { grid-template-columns: 16px repeat(2, minmax(0, 1fr)); }
+.set-head { text-align: center; opacity: .8; }
+.stepper { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--sunken); overflow: hidden; }
+.stepper button { min-height: 46px; padding: 0; display: grid; place-items: center; border: 0; background: none; }
+.stepper button svg { width: 18px; height: 18px; }
+.stepper input { width: 100%; min-width: 0; padding: 0; border: 0; background: none; text-align: center; font-size: 1.1rem; font-weight: 700; }
+
+/* Saisie pendant la récupération : le temps laisse de la place, sans quitter l'écran. */
+.timer.noting .timer-time { font-size: min(30vw, 20vh); }
+.timer-set { width: min(100vw - 32px, 420px); margin-top: 12px; display: grid; gap: 8px; }
+.timer-set .stepper { background: color-mix(in srgb, currentColor 12%, transparent); border-color: color-mix(in srgb, currentColor 45%, transparent); }
+.timer-set input::placeholder { color: inherit; opacity: .7; }
+.timer-set .stepper button { min-height: 56px; }

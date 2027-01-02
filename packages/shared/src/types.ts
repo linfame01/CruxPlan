@@ -189,6 +189,10 @@ export interface WorkoutItemInput {
   coachComment: string
 }
 
+/** Une série. `right` : main ou côté droit quand l'athlète note les deux côtés, `reps` et `load` valent alors pour le gauche. */
+export interface SetSide { reps: number | null; load: number | null }
+export interface SetEntry extends SetSide { done: boolean; right: SetSide | null }
+
 /** Ligne d'exercice telle que réalisée par l'athlète. Stockée à part : ne remplace jamais le prévu. */
 export interface ItemFeedback {
   done: boolean
@@ -198,6 +202,8 @@ export interface ItemFeedback {
   attempts: string
   rpe: number | null
   notes: string
+  /** Détail série par série. `load`, `sets` et `reps` en gardent le résumé, lu par les anciennes applis. */
+  setLog?: SetEntry[]
 }
 
 export interface WorkoutItem extends WorkoutItemInput {

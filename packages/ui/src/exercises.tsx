@@ -108,7 +108,7 @@ function Detail({ t, from, to, onClose }: { t: ExerciseTracking; from: string; t
     <section className="card"><h3>Historique</h3><div className="scroll"><table className="table">
       <thead><tr><th>Date</th><th>Charge</th><th>RPE</th><th>Volume</th><th style={{ minWidth: 130 }}>Prévu</th><th style={{ minWidth: 130 }}>Notes</th></tr></thead>
       <tbody>{[...t.points].reverse().map((p, i) => <tr key={i}><td>{day(p.date)}</td>
-        {p.done ? <><td>{loadText(p) || '–'}</td><td>{p.rpe ?? '–'}</td><td>{volumeText(p.volume) || '–'}</td></> : <td colSpan={3} className="muted">Pas fait</td>}
+        {p.done ? <><td>{(p.loadText.includes('(') ? p.loadText : loadText(p)) || '–'}</td><td>{p.rpe ?? '–'}</td><td>{volumeText(p.volume) || '–'}</td></> : <td colSpan={3} className="muted">Pas fait</td>}
         <td className="pre">{p.prescribed || '–'}</td><td className="pre">{p.notes}</td></tr>)}</tbody></table></div></section>
   </Sheet>
 }

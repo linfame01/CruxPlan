@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, Video } from 'lucide-react'
 import {
-  formatLong, guessTimer, SECTIONS, SLOTS, STATUSES,
-  type Exercise, type ItemFeedback, type Slot, type Workout, type WorkoutInput, type WorkoutItemInput,
+  formatLong, guessTimer, SECTIONS, setPlan, SLOTS, STATUSES,
+  type Exercise, type ItemFeedback, type SetSide, type Slot, type Workout, type WorkoutInput, type WorkoutItemInput,
 } from '@cruxplan/shared'
 import { api, Area, Choice, Confirm, Empty, FicheButton, Field, goBack, Head, Loading, Messages, Num, Sheet, Swatch, Text, useAction, useQuery } from '@cruxplan/ui'
 import { ExerciseList } from './bank.tsx'
@@ -75,7 +75,7 @@ export function WorkoutPage({ athleteId, id, me }: { athleteId: number; id: numb
             <button className="icon" disabled={i === 0} aria-label="Monter" onClick={() => swap(i, i - 1)}><ArrowUp /></button><button className="icon" disabled={i === v.items.length - 1} aria-label="Descendre" onClick={() => swap(i, i + 1)}><ArrowDown /></button></div>
           {it.modalities && <p className="pre">{it.modalities}</p>}
           <div className="row">{([['Séries', it.sets], ['Reps', it.reps], ['Charge', it.load], ['Effort', it.effort], ['Repos', it.restSets]] as const).map(([l, x]) => x && <span key={l} className="badge">{l} : {x}</span>)}{it.timer && <span className="badge">Chrono {describeTimer(it.timer)}</span>}</div>
-          {done && <Done fb={done} />}
+          {done && <Done fb={done} seconds={setPlan(w.items.find(x => x.id === it.id)!)?.unit === 'seconds'} />}
           {it.id && done && <Comment key={it.coachComment} url={`${base}/items/${it.id}/comment`} value={it.coachComment} onSaved={t => draft && setItem(i, { ...it, coachComment: t })} />}
           <div className="row"><button className="btn" onClick={() => setEditing(i)}><Pencil />Modifier</button>
             {!done && <button className="btn danger" onClick={() => set({ items: v.items.filter((_, k) => k !== i) })}><Trash2 />Retirer</button>}
@@ -96,9 +96,16 @@ export function WorkoutPage({ athleteId, id, me }: { athleteId: number; id: numb
   )
 }
 
-function Done({ fb }: { fb: ItemFeedback }) {
-  const parts = [['Charge', fb.load], ['Séries', fb.sets], ['Reps ou durée', fb.reps], ['Essais', fb.attempts], ['RPE', fb.rpe == null ? '' : String(fb.rpe)]].filter(([, x]) => x)
-  return <div className="notice"><div className="stack" style={{ gap: 6 }}><b>{fb.done ? 'Fait' : 'Non coché'}</b>{parts.length > 0 && <div className="row">{parts.map(([l, x]) => <span key={l} className="badge">{l} : {x}</span>)}</div>}{fb.notes && <p className="pre">{fb.notes}</p>}</div></div>
+const value = (s: SetSide, seconds: boolean) => [s.reps != null && `${s.reps.toLocaleString('fr-FR')} ${seconds ? 's' : 'rép.'}`, s.load != null && `${s.load.toLocaleString('fr-FR')} kg`].filter(Boolean).join(', ') || '–'
+
+function Done({ fb, seconds }: { fb: ItemFeedback; seconds: boolean }) {
+  const log = fb.setLog ?? []
+  const split = log.some(s => s.right)
+  const parts = [...(log.length ? [['Séries', `${log.filter(s => s.done).length} sur ${log.length}`]] : [['Charge', fb.load], ['Séries', fb.sets], ['Reps ou durée', fb.reps], ['Essais', fb.attempts]]), ['RPE', fb.rpe == null ? '' : String(fb.rpe)]].filter(([, x]) => x)
+  return <div className="notice"><div className="stack" style={{ gap: 6 }}><b>{fb.done ? 'Fait' : 'Non coché'}</b>{parts.length > 0 && <div className="row">{parts.map(([l, x]) => <span key={l} className="badge">{l} : {x}</span>)}</div>}
+    {log.length > 0 && <table className="table num"><thead><tr><th>Série</th>{split ? <><th>Gauche</th><th>Droite</th></> : <th>Réalisé</th>}</tr></thead>
+      <tbody>{log.map((s, i) => <tr key={i}><td>{i + 1}</td>{s.done ? <><td>{value(s, seconds)}</td>{split && <td>{s.right ? value(s.right, seconds) : '–'}</td>}</> : <td colSpan={split ? 2 : 1} className="muted">Pas faite</td>}</tr>)}</tbody></table>}
+    {fb.notes && <p className="pre">{fb.notes}</p>}</div></div>
 }
 
 function Comment({ url, value, onSaved }: { url: string; value: string; onSaved: (t: string) => void }) {
