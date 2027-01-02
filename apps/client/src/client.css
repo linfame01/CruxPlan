@@ -89,3 +89,7 @@
 .today-asks { display: grid; gap: 8px; }
 .today-asks .btn { justify-content: start; text-align: left; padding-block: 8px; }
 .today-asks svg { flex: none; }
+
+.progress .facts { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.progress details .card { padding: 12px 0 0; border: 0; box-shadow: none; }
+.progress > .btn { justify-self: start; }

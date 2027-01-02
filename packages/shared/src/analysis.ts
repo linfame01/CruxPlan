@@ -178,7 +178,9 @@ export function doneVolume(it: WorkoutItem): Volume | null {
 
 export interface ExercisePoint {
   date: string; workoutId: number; done: boolean; prescribed: string
-  plannedLoad: number | null; load: number | null; loadText: string; rpe: number | null
+  plannedLoad: number | null; load: number | null; loadText: string
+  /** Charge la plus lourde de chaque côté, quand l'athlète note la gauche et la droite. */
+  sides: { left: number | null; right: number | null } | null; rpe: number | null
   plannedVolume: Volume | null; volume: Volume | null; notes: string
 }
 
@@ -193,6 +195,13 @@ export interface ExerciseTracking {
   last: ExercisePoint | null
   /** Dans l'ordre des dates. */
   points: ExercisePoint[]
+}
+
+function sideLoads(fb: WorkoutItem['feedback']): ExercisePoint['sides'] {
+  const made = fb?.done ? (fb.setLog ?? []).filter(s => s.done) : []
+  if (!made.some(s => s.right)) return null
+  const top = (v: (number | null | undefined)[]) => { const n = v.flatMap(x => x ?? []); return n.length ? Math.max(...n) : null }
+  return { left: top(made.map(s => s.load)), right: top(made.map(s => s.right?.load)) }
 }
 
 const filled = (v: string) => !!v && v !== '—'
@@ -212,7 +221,7 @@ export function exerciseTracking(workouts: Workout[], today: string): ExerciseTr
       g.points.push({
         date: w.date, workoutId: w.id, done: !!fb?.done,
         prescribed: [it.modalities, filled(it.sets) && `${it.sets}${filled(it.reps) ? ` × ${it.reps}` : ' séries'}`, filled(it.load) && it.load, filled(it.effort) && it.effort].filter(Boolean).join('\n'),
-        plannedLoad: kilos(it.load), load: fb?.done ? kilos(fb.load) : null, loadText: fb?.load ?? '', rpe: fb?.done ? fb.rpe : null,
+        plannedLoad: kilos(it.load), load: fb?.done ? kilos(fb.load) : null, loadText: fb?.load ?? '', sides: sideLoads(fb), rpe: fb?.done ? fb.rpe : null,
         plannedVolume: plannedVolume(it), volume: doneVolume(it), notes: fb?.notes ?? '',
       })
     }
