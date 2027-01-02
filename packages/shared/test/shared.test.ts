@@ -35,14 +35,13 @@ test('cibles de charge : mêmes résultats que l’onglet TEST', () => {
 test('charge hebdomadaire', () => {
   expect([leadingNumber('7,5 kg'), leadingNumber('2/main'), leadingNumber('à sentir')]).toEqual([7.5, 2, null])
   const base = { athleteId: 1, slot: 'Soir', title: '', instructions: '', plannedMinutes: null }
-  const it = { category: 'DOIGT', sets: '5', timer: { work: 10, rest: 0, reps: 1, sets: 5, restSets: 60 } }
   const fb = { status: 'done', minutes: 60, rpe: 7, fatigue: 'Élevée' }
   const list = [
-    { ...base, id: 1, date: '2026-12-29', items: [{ ...it, feedback: { done: true, sets: '3' } }, { ...it, feedback: null }], feedback: fb },
+    { ...base, id: 1, date: '2026-12-29', items: [], feedback: fb },
     { ...base, id: 2, date: '2026-12-31', items: [], feedback: { ...fb, status: 'skipped' } },
   ] as unknown as Workout[]
   const [w, next] = weeklyLoad(list, '2026-12-28', '2027-01-10')
-  expect(w).toMatchObject({ planned: 2, done: 1, skipped: 1, minutes: 60, rpe: 7, highFatigue: 1, plannedSets: { DOIGT: 10 }, doneSets: { DOIGT: 3 }, effortSeconds: 50 })
+  expect(w).toMatchObject({ planned: 2, done: 1, skipped: 1, minutes: 60, rpe: 7, highFatigue: 1 })
   expect(next).toMatchObject({ monday: '2027-01-04', planned: 0, rpe: null })
 })
 

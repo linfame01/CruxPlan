@@ -21,9 +21,6 @@ export function timerSteps(t: TimerConfig, prepare = 10): TimerStep[] {
   return steps
 }
 
-/** Temps sous effort total prescrit, en secondes. */
-export const timeUnderEffort = (t: TimerConfig) => t.work * t.reps * t.sets
-
 const NUM = String.raw`(\d+(?:[.,]\d+)?)`
 const toNum = (s: string) => Number(s.replace(',', '.'))
 

@@ -1,5 +1,4 @@
 import { addDays, mondayOf } from './dates.ts'
-import { timeUnderEffort } from './timer.ts'
 import type { TestSession, Week, Workout, WorkoutItem } from './types.ts'
 
 /** Lit un nombre au début d'un texte libre : « 7,5 kg » → 7.5, « 2/main » → 2, « à sentir » → null. */
@@ -17,17 +16,13 @@ export interface WeekLoad {
   minutes: number
   rpe: number | null
   highFatigue: number
-  plannedSets: Record<string, number>
-  doneSets: Record<string, number>
-  /** Temps de suspension / d'effort chronométré, en secondes, pour les exercices cochés faits. */
-  effortSeconds: number
 }
 
 /** Une ligne par semaine de `from` à `to`, y compris les semaines vides. */
 export function weeklyLoad(workouts: Workout[], from: string, to: string): WeekLoad[] {
   const weeks = new Map<string, WeekLoad & { rpes: number[] }>()
   for (let m = mondayOf(from); m <= to; m = addDays(m, 7)) {
-    weeks.set(m, { monday: m, planned: 0, done: 0, partial: 0, skipped: 0, minutes: 0, rpe: null, highFatigue: 0, plannedSets: {}, doneSets: {}, effortSeconds: 0, rpes: [] })
+    weeks.set(m, { monday: m, planned: 0, done: 0, partial: 0, skipped: 0, minutes: 0, rpe: null, highFatigue: 0, rpes: [] })
   }
   for (const w of workouts) {
     const wk = weeks.get(mondayOf(w.date))
@@ -39,15 +34,6 @@ export function weeklyLoad(workouts: Workout[], from: string, to: string): WeekL
       wk.minutes += fb.minutes ?? 0
       if (fb.rpe != null) wk.rpes.push(fb.rpe)
       if (fb.fatigue === 'Élevée') wk.highFatigue++
-    }
-    for (const it of w.items) {
-      const cat = it.category || 'AUTRE'
-      const sets = leadingNumber(it.sets) ?? 1
-      wk.plannedSets[cat] = (wk.plannedSets[cat] ?? 0) + sets
-      if (it.feedback?.done) {
-        wk.doneSets[cat] = (wk.doneSets[cat] ?? 0) + (leadingNumber(it.feedback.sets) ?? sets)
-        if (it.timer) wk.effortSeconds += timeUnderEffort(it.timer)
-      }
     }
   }
   return [...weeks.values()].map(({ rpes, ...w }) => ({

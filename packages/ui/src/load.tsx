@@ -1,5 +1,5 @@
 import { addDays, formatDate, mondayOf, todayIso, trainingLoad, type Week, type Workout } from '@cruxplan/shared'
-import { Columns } from './charts.tsx'
+import { Lines } from './charts.tsx'
 import { Loading } from './components.tsx'
 import { useQuery } from './hooks.ts'
 
@@ -24,7 +24,7 @@ export function LoadChart({ athleteId, from }: { athleteId: number; from: string
   const marks = shown.filter(w => w.mark && w.monday >= current)
   const percent = (n: number) => `${n > 0 ? '+' : ''}${Math.round(n * 100)} %`
   const reviews = (w: (typeof shown)[number]) => (w.sessions ? `${w.reviewed} sur ${w.sessions}${!w.complete && w.done != null ? `, déjà ${number(w.done)}` : ''}` : '')
-  return <Columns title="Charge de la semaine" note="Durée (min) × RPE global, additionné sur toutes les séances" height={230}
+  return <Lines title="Charge de la semaine" note="Durée (min) × RPE global, additionné sur toutes les séances" height={230}
     labels={shown.map(w => day(w.monday))} sublabels={shown.map(w => (w.deload ? 'déch.' : ''))}
     empty="La charge prévue apparaît quand les séances ont une durée et un RPE prévus. La charge réalisée apparaît quand tous les bilans de la semaine sont reçus."
     series={[
