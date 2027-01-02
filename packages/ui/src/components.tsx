@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { ApiError } from './api.ts'
 import { refresh } from './hooks.ts'
@@ -72,6 +72,23 @@ export function Scale({ label, value, onChange, low, high }: { label: string; va
       <div className="scale">{Array.from({ length: 11 }, (_, i) =>
         <button key={i} type="button" role="radio" aria-checked={value === i} onClick={() => onChange(value === i ? null : i)}>{i}</button>)}</div>
       {low && <small className="muted row between"><span>{low}</span><span>{high}</span></small>}
+    </div>
+  )
+}
+
+/** Jauge de 0 à 10 avec un curseur. Sans réponse, le curseur attend au milieu, estompé, et rien n'est enregistré. */
+export function Gauge({ label, value, onChange, low, high }: { label: string; value: number | null; onChange: (v: number | null) => void; low: string; high: string }) {
+  const shown = value ?? 5
+  return (
+    <div className="field">
+      <div className="row between gauge-head"><span>{label}</span>{value == null ? <small className="muted">Fais glisser le curseur</small> : <b className="num gauge-value">{value}/10</b>}</div>
+      <input className={`gauge ${value == null ? 'unset' : ''}`} type="range" min={0} max={10} step={1} value={shown} aria-label={label} aria-valuetext={value == null ? 'Pas de réponse' : `${value} sur 10`}
+        style={{ '--gauge': shown / 10 } as CSSProperties} onChange={e => onChange(Number(e.target.value))}
+        // Un appui pile sur le milieu ne change pas la valeur du champ : il compte quand même comme réponse.
+        onPointerUp={e => { if (value == null) onChange(Number(e.currentTarget.value)) }} />
+      <small className="muted gauge-ends"><span>{low}</span>
+        {/* Toujours à sa place : la jauge ne doit pas bouger sous le doigt. */}
+        <button type="button" style={{ visibility: value == null ? 'hidden' : 'visible' }} onClick={() => onChange(null)} aria-label={`Effacer la réponse : ${label}`}>Effacer</button><span>{high}</span></small>
     </div>
   )
 }
