@@ -4,7 +4,7 @@ import {
   addDays, DAY_AVAILABILITY, DAYS, formatDate, IMPACT, mondayOf, SLEEP, STATUSES, SYMPTOMS, todayIso,
   type AgendaEvent, type Athlete, type DayCheckin, type Week, type WeekCheckin, type Workout,
 } from '@cruxplan/shared'
-import { Area, Choice, Empty, goReplace, Head, Loading, pendingCount, pendingWrite, queuePut, Scale, Select, Sheet, Text, toast, useAction, useQuery } from '@cruxplan/ui'
+import { Area, Choice, Empty, Gauge, goReplace, Head, Loading, pendingCount, pendingWrite, queuePut, Select, Sheet, Text, toast, useAction, useQuery } from '@cruxplan/ui'
 
 export function Program({ athlete, monday: asked, unread }: { athlete: Athlete; monday: string | undefined; unread: number }) {
   const monday = mondayOf(/^\d{4}-\d\d-\d\d$/.test(asked ?? '') ? asked! : todayIso())
@@ -82,8 +82,8 @@ function DaySheet({ title, value, cycle, busy, onClose, onSave }: { title: strin
 function OpeningSheet({ value, busy, onClose, onSave }: { value: WeekCheckin; busy: boolean; onClose: () => void; onSave: (c: WeekCheckin) => void }) {
   const [c, setC] = useState(value)
   return <Sheet title="Ma forme de la semaine" onClose={onClose} footer={<button className="btn primary" disabled={busy} onClick={() => onSave(c)}>Enregistrer</button>}>
-    <Scale label="État de forme" low="Épuisé" high="En pleine forme" value={c.form} onChange={form => setC({ ...c, form })} />
-    <Scale label="Motivation" low="Aucune" high="Au maximum" value={c.motivation} onChange={motivation => setC({ ...c, motivation })} />
+    <Gauge label="État de forme" low="Épuisé" high="En pleine forme" value={c.form} onChange={form => setC({ ...c, form })} />
+    <Gauge label="Motivation" low="Aucune" high="Au maximum" value={c.motivation} onChange={motivation => setC({ ...c, motivation })} />
     <Area label="À savoir pour cette semaine" value={c.note} onChange={note => setC({ ...c, note })} />
   </Sheet>
 }
