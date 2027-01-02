@@ -116,6 +116,9 @@ test('le retour n’écrase jamais le prévu, et une modification du coach garde
   let now = await ok(coach, 'GET', `${a.url}/workouts/${w.id}`)
   expect(now.items[0]).toMatchObject({ load: '', effort: 'RER 3', feedback: itemFb })
   expect(now.feedback).toMatchObject({ rpe: 7, seen: false })
+  const setLog = [{ done: true, reps: 8, load: 7.5, right: { reps: 8, load: 9 } }, { done: false, reps: 8, load: null, right: null }]
+  const detailed = await ok(a.token, 'PUT', `${a.url}/workouts/${w.id}/feedback`, { workout: null, items: { [first.id]: { ...itemFb, setLog } } })
+  expect(detailed.items[0].feedback.setLog).toEqual(setLog)
 
   // Réordonner, modifier et ajouter : le retour suit sa ligne
   const edited = workout({ items: [{ ...item('NOUVEAU') }, { ...item('FONDATION', { sets: '6' }), id: first.id }] })

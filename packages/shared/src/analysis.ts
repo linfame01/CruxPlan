@@ -1,5 +1,5 @@
 import { addDays, mondayOf } from './dates.ts'
-import type { TestSession, Week, Workout, WorkoutItem } from './types.ts'
+import type { SetEntry, TestSession, Week, Workout, WorkoutItem } from './types.ts'
 
 /** Lit un nombre au début d'un texte libre : « 7,5 kg » → 7.5, « 2/main » → 2, « à sentir » → null. */
 export function leadingNumber(text: string): number | null {
@@ -105,7 +105,7 @@ const IN_MODALITIES = new RegExp(String.raw`(\d+)(?: ?(?:à|[–-]) ?\d+)? ?(?:s
 const IN_REPS = new RegExp(String.raw`^(?:${QUANTITY}\.?|(\d+)(?: ?(?:à|[–-]) ?\d+)?)$`, 'iu')
 
 /** Travail prescrit par série. `efforts` : nombre d'efforts chronométrés dans une série. */
-function prescription(it: Prescribed): { sets: number; each: number; efforts: number; unit: VolumeUnit } | null {
+export function prescription(it: Prescribed): { sets: number; each: number; efforts: number; unit: VolumeUnit } | null {
   const sets = leadingNumber(it.sets)
   const { timer } = it
   if (timer?.work) return { sets: sets ?? timer.sets, each: timer.work * timer.reps, efforts: timer.reps, unit: 'seconds' }
@@ -133,6 +133,28 @@ export function plannedVolume(it: Prescribed): Volume | null {
 export const countsClimbs = (it: Prescribed & Pick<WorkoutItem, 'category'>) =>
   ['TECHNIQUE', 'ENDURANCE', 'FORCE ET PUISSANCE'].includes(it.category) && prescription(it)?.unit !== 'reps'
 
+/** Nature d'une série à noter : secondes tenues ou répétitions, avec les valeurs prévues. Null : rien à noter série par série. */
+export function setPlan(it: Prescribed & Pick<WorkoutItem, 'category' | 'load'>) {
+  const p = prescription(it)
+  if (!p || countsClimbs(it)) return null
+  const unit = p.unit === 'seconds' || (it.category === 'DOIGT' && p.unit === 'sets') ? 'seconds' as const : 'reps' as const
+  return { sets: Math.min(MAX_SETS, Math.max(1, Math.round(p.sets))), reps: p.unit === 'sets' ? null : p.each / p.efforts, efforts: p.efforts, unit, load: kilos(it.load) }
+}
+export const MAX_SETS = 30
+
+/** Deux côtés notés comptent pour une série : le volume prévu est écrit par côté. */
+function setLogVolume(it: WorkoutItem, log: SetEntry[]): Volume | null {
+  const made = log.filter(s => s.done)
+  const plan = setPlan(it)
+  if (!plan || !made.length) return null
+  const each = made.map(s => {
+    const sides = [s.reps, s.right?.reps].flatMap(r => r ?? [])
+    return sides.length ? sides.reduce((a, b) => a + b, 0) / sides.length : plan.reps
+  })
+  if (each.some(r => r == null)) return volume(made.length, 'sets')
+  return volume(each.reduce<number>((a, b) => a + b!, 0) * plan.efforts, plan.unit)
+}
+
 /** Volume réalisé d'un exercice coché « Fait ». Ce que l'athlète n'a pas précisé est repris du prévu. */
 export function doneVolume(it: WorkoutItem): Volume | null {
   const fb = it.feedback
@@ -142,6 +164,7 @@ export function doneVolume(it: WorkoutItem): Volume | null {
     return climbs == null ? plannedVolume(it) : volume(climbs, 'climbs')
   }
   const p = prescription(it)
+  if (fb.setLog) return setLogVolume(it, fb.setLog)
   const sets = leadingNumber(fb.sets) ?? p?.sets ?? null
   const reps = leadingNumber(fb.reps)
   if (reps == null) return sets == null ? null : volume(sets * (p?.each ?? 1), p?.unit ?? 'sets')

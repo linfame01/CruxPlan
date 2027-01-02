@@ -75,6 +75,7 @@ export const duplicate = z.object({ date, slot, athleteId: id.optional() })
 export const moveItem = z.object({ workoutId: id })
 export const duplicateWeeks = z.object({ to: monday, count: z.number().int().min(1).max(12) })
 
+const side = { reps: z.number().min(0).max(9999).nullable(), load: z.number().min(-500).max(999).nullable() }
 export const feedback = z.object({
   workout: z.object({
     status: z.enum(['done', 'partial', 'skipped']), minutes: z.number().int().min(0).max(1440).nullable(), rpe: scale,
@@ -82,6 +83,8 @@ export const feedback = z.object({
   }).nullable(),
   items: z.record(z.string().regex(/^\d+$/), z.object({
     done: z.boolean(), load: short, sets: short, reps: short, attempts: short, rpe: scale, notes: long,
+    // Absent des applis antérieures à la 1.5.
+    setLog: z.array(z.object({ done: z.boolean(), ...side, right: z.object(side).nullable() })).max(30).optional(),
   })),
 })
 
