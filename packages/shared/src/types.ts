@@ -191,7 +191,8 @@ export interface WorkoutItemInput {
 
 /** Une série. `right` : main ou côté droit quand l'athlète note les deux côtés, `reps` et `load` valent alors pour le gauche. */
 export interface SetSide { reps: number | null; load: number | null }
-export interface SetEntry extends SetSide { done: boolean; right: SetSide | null }
+/** `rpe` : effort ressenti sur la série, les deux côtés ensemble. */
+export interface SetEntry extends SetSide { done: boolean; right: SetSide | null; rpe?: number | null }
 
 /** Ligne d'exercice telle que réalisée par l'athlète. Stockée à part : ne remplace jamais le prévu. */
 export interface ItemFeedback {

@@ -101,10 +101,11 @@ const value = (s: SetSide, seconds: boolean) => [s.reps != null && `${s.reps.toL
 function Done({ fb, seconds }: { fb: ItemFeedback; seconds: boolean }) {
   const log = fb.setLog ?? []
   const split = log.some(s => s.right)
+  const rated = log.some(s => s.done && s.rpe != null)
   const parts = [...(log.length ? [['Séries', `${log.filter(s => s.done).length} sur ${log.length}`]] : [['Charge', fb.load], ['Séries', fb.sets], ['Reps ou durée', fb.reps], ['Essais', fb.attempts]]), ['RPE', fb.rpe == null ? '' : String(fb.rpe)]].filter(([, x]) => x)
   return <div className="notice"><div className="stack" style={{ gap: 6 }}><b>{fb.done ? 'Fait' : 'Non coché'}</b>{parts.length > 0 && <div className="row">{parts.map(([l, x]) => <span key={l} className="badge">{l} : {x}</span>)}</div>}
-    {log.length > 0 && <table className="table num"><thead><tr><th>Série</th>{split ? <><th>Gauche</th><th>Droite</th></> : <th>Réalisé</th>}</tr></thead>
-      <tbody>{log.map((s, i) => <tr key={i}><td>{i + 1}</td>{s.done ? <><td>{value(s, seconds)}</td>{split && <td>{s.right ? value(s.right, seconds) : '–'}</td>}</> : <td colSpan={split ? 2 : 1} className="muted">Pas faite</td>}</tr>)}</tbody></table>}
+    {log.length > 0 && <table className="table num"><thead><tr><th>Série</th>{split ? <><th>Gauche</th><th>Droite</th></> : <th>Réalisé</th>}{rated && <th>RPE</th>}</tr></thead>
+      <tbody>{log.map((s, i) => <tr key={i}><td>{i + 1}</td>{s.done ? <><td>{value(s, seconds)}</td>{split && <td>{s.right ? value(s.right, seconds) : '–'}</td>}{rated && <td>{s.rpe ?? '–'}</td>}</> : <td colSpan={(split ? 2 : 1) + (rated ? 1 : 0)} className="muted">Pas faite</td>}</tr>)}</tbody></table>}
     {fb.notes && <p className="pre">{fb.notes}</p>}</div></div>
 }
 

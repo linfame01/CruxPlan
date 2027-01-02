@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { addSet, doneVolume, editSet, emptyItemFeedback, exerciseTracking, kilos, plannedSets, setPlan, splitSides, summarizeSets, tickSets, type SetEntry, type Workout, type WorkoutItem } from '../src/index.ts'
+import { addSet, doneVolume, editSet, emptyItemFeedback, exerciseTracking, kilos, plannedSets, setPlan, splitSides, summarizeSets, tickSets, withSets, type SetEntry, type Workout, type WorkoutItem } from '../src/index.ts'
 
 const line = (x: Partial<WorkoutItem>) => ({ id: 1, category: 'BRAS', name: 'X', sets: '3', reps: '8', load: '+7,5 kg', modalities: '', timer: null, feedback: null, ...x }) as WorkoutItem
 const loads = (l: SetEntry[]) => l.map(s => s.load)
@@ -64,4 +64,18 @@ test('charge de chaque côté dans le suivi', () => {
   const on = (date: string, setLog: SetEntry[]) => ({ id: Number(date.slice(8)), date, items: [line({ feedback: { ...emptyItemFeedback(), done: true, setLog, ...summarizeSets(setLog) } })] }) as unknown as Workout
   const [t] = exerciseTracking([on('2027-01-04', [s(40, null)]), on('2027-01-06', [s(42, 45), s(44, 43), s(60, 60, false)])], '2027-01-10')
   expect(t!.points.map(p => [p.load, p.sides])).toEqual([[40, null], [45, { left: 44, right: 45 }]])
+})
+
+test('RPE de chaque série', () => {
+  const rate = (l: SetEntry[], ...r: (number | null)[]) => l.map((s, i) => ({ ...s, rpe: r[i] ?? null }))
+  const made = rate(tickSets(plannedSets(line({})), 1, 3), 7, 9, 8)
+  const fb = { ...emptyItemFeedback(), ...withSets(emptyItemFeedback(), made) }
+  expect(fb.rpe).toBe(9)
+  // Corrigée, la série la plus dure corrige l'exercice ; réglé à la main, il ne bouge plus.
+  expect(withSets(fb, rate(made, 7, 6, 8)).rpe).toBe(8)
+  expect(withSets({ ...fb, rpe: 5 }, rate(made, 7, 6, 10)).rpe).toBe(5)
+  // Une série pas faite ne compte pas, et ni la charge reportée ni une série ajoutée ne recopient le RPE.
+  expect(withSets(emptyItemFeedback(), rate(plannedSets(line({})), 9)).rpe).toBeNull()
+  expect(editSet(made, 0, 'left', 'load', 50).map(s => s.rpe)).toEqual([7, 9, 8])
+  expect(addSet(made).at(-1)!.rpe).toBeNull()
 })

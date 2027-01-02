@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pause, Play, SkipBack, SkipForward, X } from 'lucide-react'
 import { KeepAwake } from '@capacitor-community/keep-awake'
 import { formatSeconds, tickSets, timerSteps, type StepKind, type TimerConfig } from '@cruxplan/shared'
+import { Scale } from '@cruxplan/ui'
 import { SetHead, SetRow, type SetsProps } from './sets.tsx'
 
 const LABEL: Record<StepKind, string> = { prepare: 'Prépare-toi', work: 'Effort', rest: 'Repos', restSet: 'Récupération' }
@@ -82,7 +83,8 @@ export function TimerScreen({ name, config, sets, onClose, onFinish }: { name: s
     sets.onChange(tickSets(sets.log, ticked.current + 1, ended))
     ticked.current = ended
   }, [ended, sets])
-  const entry = sets && ended > 0 && sets.log[ended - 1] && <div className="timer-set"><b>Série {ended} : ce que tu as fait</b><SetHead unit={sets.unit} /><SetRow key={ended} {...sets} index={ended - 1} /></div>
+  const entry = sets && ended > 0 && sets.log[ended - 1] && <div className="timer-set"><b>Série {ended} : ce que tu as fait</b><SetHead unit={sets.unit} /><SetRow key={ended} {...sets} index={ended - 1} />
+    <Scale label="RPE de la série" low="Aucun effort" high="Maximum" value={sets.log[ended - 1]!.rpe ?? null} onChange={rpe => sets.onChange(sets.log.map((s, i) => (i === ended - 1 ? { ...s, rpe } : s)))} /></div>
 
   const jump = (index: number) => { setState(enter(Math.max(0, index), Date.now())); setPaused(false) }
   const toggle = () => {

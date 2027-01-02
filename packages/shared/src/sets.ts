@@ -30,7 +30,7 @@ export const splitSides = (log: SetEntry[], on: boolean): SetEntry[] => log.map(
 
 export function addSet(log: SetEntry[]): SetEntry[] {
   const last = log.at(-1)
-  return log.length >= MAX_SETS ? log : [...log, last ? { ...last, right: last.right && { ...last.right }, done: false } : { done: false, reps: null, load: null, right: null }]
+  return log.length >= MAX_SETS ? log : [...log, last ? { ...last, right: last.right && { ...last.right }, done: false, rpe: null } : { done: false, reps: null, load: null, right: null }]
 }
 
 /** Coche les séries `from` à `to` (numérotées à partir de 1), en ajoute si le chrono en compte plus. */
@@ -61,4 +61,16 @@ export function summarizeSets(log: SetEntry[]): Pick<ItemFeedback, 'load' | 'set
     sets: made.length ? String(made.length) : '', reps: detail('reps').text.slice(0, 300),
     load: !loads.length ? '' : same(load.all) ? load.text : `${text(Math.max(...loads))} kg (${load.text})`.slice(0, 300),
   }
+}
+
+/** Effort de la série la plus dure parmi celles faites. */
+export function hardestSet(log: SetEntry[] | undefined): number | null {
+  const all = (log ?? []).flatMap(s => (s.done ? s.rpe ?? [] : []))
+  return all.length ? Math.max(...all) : null
+}
+
+/** Retour à enregistrer quand les séries changent. Le RPE de l'exercice suit la série la plus dure, sauf si l'athlète l'a réglé autrement. */
+export function withSets(fb: ItemFeedback, log: SetEntry[]): Partial<ItemFeedback> {
+  const own = fb.rpe !== null && fb.rpe !== hardestSet(fb.setLog)
+  return { setLog: log, ...summarizeSets(log), rpe: own ? fb.rpe : hardestSet(log) }
 }

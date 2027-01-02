@@ -93,3 +93,11 @@
 .progress .facts { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .progress details .card { padding: 12px 0 0; border: 0; box-shadow: none; }
 .progress > .btn { justify-self: start; }
+
+.set-rpe { grid-column: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.set-rpe .input { width: auto; min-width: 116px; }
+.timer-set .scale button { min-height: 46px; background: color-mix(in srgb, currentColor 12%, transparent); border-color: color-mix(in srgb, currentColor 45%, transparent); }
+.timer-set .scale button[aria-checked='true'] { background: #fff; border-color: #fff; color: #1d2530; }
+.timer-set .muted { color: inherit; }
+@media (max-width: 380px) { .set .stepper { grid-template-columns: 32px minmax(0, 1fr) 32px; } }
+@media (max-height: 700px) { .timer.noting .timer-time { font-size: 13vh; } .timer.noting .timer-main { gap: 8px; } .timer-set { margin-top: 4px; } }

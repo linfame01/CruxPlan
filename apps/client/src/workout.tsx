@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CalendarClock, Check as CheckIcon, ChevronLeft, ChevronRight, CircleCheck, Play, Timer, Video, X } from 'lucide-react'
 import {
-  addDays, countsClimbs, emptyItemFeedback, mondayOf, plannedSets, setPlan, summarizeSets, tickSets, FATIGUE, formatLong, leadingNumber, parseRest, SLOTS, STATUSES, todayIso,
+  addDays, countsClimbs, emptyItemFeedback, mondayOf, plannedSets, setPlan, tickSets, FATIGUE, formatLong, leadingNumber, parseRest, SLOTS, STATUSES, todayIso, withSets,
   type ItemFeedback, type SetEntry, type MoveRequest, type Slot, type TimerConfig, type Workout, type WorkoutFeedback, type WorkoutItem, type WorkoutStatus,
 } from '@cruxplan/shared'
 import { api, Area, CATEGORY_LABEL, Check, Choice, ExerciseProgress, FicheButton, go, goBack, goReplace, Head, Loading, Messages, Num, pendingWrite, queuePut, refresh, Scale, Sheet, Swatch, Text, toast, useAction, useDebounced, useQuery, ApiError } from '@cruxplan/ui'
@@ -129,11 +129,11 @@ function Runner({ progress, perSet, items, index, feedback, saved, onChange, onG
   const plan = perSet ? setPlan(it) : null
   // Un retour déjà rempli dans les anciens champs y reste.
   const log = plan && (fb.setLog ?? (fb.load || fb.sets || fb.reps ? null : plannedSets(it)))
-  const setLog = (next: SetEntry[]) => onChange(it.id, { setLog: next, ...summarizeSets(next) })
+  const setLog = (next: SetEntry[]) => onChange(it.id, withSets(fb, next))
   const finish = () => {
     // Rien de coché : l'athlète a tout fait comme prévu.
     const made = log && (log.some(s => s.done) ? log : tickSets(log, 1, log.length))
-    onChange(it.id, { done: true, ...(made && { setLog: made, ...summarizeSets(made) }) })
+    onChange(it.id, { done: true, ...(made && withSets(fb, made)) })
     setTiming(false)
     // Attend l'affichage du retour, qui n'apparaît qu'une fois l'exercice fait.
     requestAnimationFrame(() => retour.current?.scrollIntoView({ block: 'start' }))

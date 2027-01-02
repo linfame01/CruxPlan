@@ -84,7 +84,7 @@ export const feedback = z.object({
   items: z.record(z.string().regex(/^\d+$/), z.object({
     done: z.boolean(), load: short, sets: short, reps: short, attempts: short, rpe: scale, notes: long,
     // Absent des applis antérieures à la 1.5.
-    setLog: z.array(z.object({ done: z.boolean(), ...side, right: z.object(side).nullable() })).max(30).optional(),
+    setLog: z.array(z.object({ done: z.boolean(), ...side, right: z.object(side).nullable(), rpe: scale.optional() })).max(30).optional(),
   })),
 })
 

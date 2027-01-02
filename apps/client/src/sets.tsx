@@ -45,13 +45,16 @@ export function SetRow({ log, index, unit, onChange }: SetsProps & { index: numb
 export const SetHead = ({ unit }: { unit: SetsProps['unit'] }) => <div className="set-head small"><span>{unit === 'seconds' ? 'Secondes' : 'Répétitions'}</span><span>Charge (kg)</span></div>
 
 export function SetList({ log, unit, onChange }: SetsProps) {
+  const rate = (i: number, rpe: number | null) => onChange(log.map((x, k) => (k === i ? { ...x, rpe } : x)))
   const split = log.some(s => s.right)
   return <section className="card sets"><div className="row between"><h2>Mes séries</h2><span className="small muted num">{log.filter(s => s.done).length} sur {log.length}</span></div>
     <div className="set"><span className="small muted">Série</span><SetHead unit={unit} /></div>
     {log.map((s, i) => <div key={i} className="set"><button type="button" className="tick num" aria-pressed={s.done} aria-label={`Série ${i + 1} faite`} onClick={() => onChange(log.map((x, k) => (k === i ? { ...x, done: !x.done } : x)))}>{s.done ? <CheckIcon /> : i + 1}</button>
-      <SetRow log={log} index={i} unit={unit} onChange={onChange} /></div>)}
+      <SetRow log={log} index={i} unit={unit} onChange={onChange} />
+      {s.done && <label className="set-rpe"><span className="small">RPE de la série</span><select className="input num" aria-label={`RPE, série ${i + 1}`} value={s.rpe ?? ''} onChange={e => rate(i, e.target.value === '' ? null : Number(e.target.value))}>
+        <option value="">À noter</option>{Array.from({ length: 11 }, (_, n) => <option key={n}>{n}</option>)}</select></label>}</div>)}
     <div className="row"><button type="button" className="btn" disabled={log.length >= MAX_SETS} onClick={() => onChange(addSet(log))}><Plus />Ajouter une série</button>
       {log.length > 1 && <button type="button" className="btn" onClick={() => onChange(log.slice(0, -1))}><Minus />Retirer la dernière</button>}</div>
     <Check label="Noter la gauche et la droite" checked={split} onChange={on => onChange(splitSides(log, on))} />
-    <p className="small muted">Une valeur changée se reporte sur les séries suivantes. Charge négative : délestage.</p></section>
+    <p className="small muted">Une valeur changée se reporte sur les séries suivantes. Charge négative : délestage. Le RPE de l’exercice reprend celui de la série la plus dure, tu peux le changer.</p></section>
 }
