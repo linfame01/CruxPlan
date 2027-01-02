@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CalendarClock, Check as CheckIcon, ChevronLeft, ChevronRight, CircleCheck, Play, Timer, Video, X } from 'lucide-react'
 import {
-  countsClimbs, emptyItemFeedback, plannedSets, setPlan, summarizeSets, tickSets, FATIGUE, formatLong, leadingNumber, parseRest, SLOTS, STATUSES, todayIso,
+  addDays, countsClimbs, emptyItemFeedback, mondayOf, plannedSets, setPlan, summarizeSets, tickSets, FATIGUE, formatLong, leadingNumber, parseRest, SLOTS, STATUSES, todayIso,
   type ItemFeedback, type SetEntry, type MoveRequest, type Slot, type TimerConfig, type Workout, type WorkoutFeedback, type WorkoutItem, type WorkoutStatus,
 } from '@cruxplan/shared'
-import { api, Area, CATEGORY_LABEL, Check, Choice, FicheButton, go, goBack, goReplace, Head, Loading, Messages, Num, pendingWrite, queuePut, refresh, Scale, Sheet, Swatch, Text, toast, useAction, useDebounced, useQuery, ApiError } from '@cruxplan/ui'
+import { api, Area, CATEGORY_LABEL, Check, Choice, ExerciseProgress, FicheButton, go, goBack, goReplace, Head, Loading, Messages, Num, pendingWrite, queuePut, refresh, Scale, Sheet, Swatch, Text, toast, useAction, useDebounced, useQuery, ApiError } from '@cruxplan/ui'
 import { SetList } from './sets.tsx'
 import { TimerScreen } from './timer.tsx'
 
@@ -60,6 +60,10 @@ function Session({ w, path, athleteId, me, step }: { w: Workout; path: string; a
   const doneCount = w.items.filter(i => p.items[i.id]?.done).length
   const base = `/seance/${athleteId}/${w.id}`
   const current = step ? w.items[step - 1] : undefined
+  // Même adresse que l'écran Suivi sur 16 semaines : les deux partagent leur copie hors ligne.
+  const to = addDays(mondayOf(todayIso()), 6)
+  const from = addDays(to, -7 * 16 + 1)
+  const { data: past } = useQuery<Workout[]>(current ? `/athletes/${athleteId}/workouts?from=${from}&to=${to}` : null)
   const resume = Math.max(0, w.items.findIndex(i => !p.items[i.id]?.done)) + 1
 
   return (
@@ -85,7 +89,7 @@ function Session({ w, path, athleteId, me, step }: { w: Workout; path: string; a
       <Reperes />
       <section className="card"><h2>Échanger avec mon coach</h2><Messages athleteId={athleteId} me={me} workoutId={w.id} /></section>
 
-      {current && <Runner perSet={w.plannedRpe !== undefined} items={w.items} index={step! - 1} feedback={p.items} saved={saved} onChange={setItem}
+      {current && <Runner progress={past && <ExerciseProgress key={current.id} workouts={past} name={current.name} date={w.date < todayIso() ? w.date : todayIso()} workoutId={w.id} from={from} to={to} />} perSet={w.plannedRpe !== undefined} items={w.items} index={step! - 1} feedback={p.items} saved={saved} onChange={setItem}
         onGo={i => goReplace(`${base}/${i + 1}`)} onClose={() => goBack(base)} onEnd={() => setFinishing(true)} />}
       {finishing && <FinishSheet value={p.workout} suggested={doneCount === w.items.length ? 'done' : 'partial'} planned={w.plannedMinutes} onClose={() => setFinishing(false)} onSave={async workout => {
         const next = { ...p, workout }
@@ -107,9 +111,10 @@ const Reperes = () => <details className="card"><summary>Repères RPE et RER</su
   <table className="table num"><thead><tr><th>RPE</th><th>RER</th><th>Effort</th></tr></thead><tbody>{RPE.map(([a, b, c]) => <tr key={a}><td>{a}</td><td>{b}</td><td>{c}</td></tr>)}</tbody></table></details>
 
 /** Un exercice à la fois, en plein écran, avec les commandes à portée de pouce. */
-function Runner({ perSet, items, index, feedback, saved, onChange, onGo, onClose, onEnd }: {
+function Runner({ progress, perSet, items, index, feedback, saved, onChange, onGo, onClose, onEnd }: {
   /** Faux avec un serveur antérieur à la 1.5, qui ne garderait pas le détail des séries. */
   perSet: boolean
+  progress: ReactNode
   items: WorkoutItem[]; index: number; feedback: Record<string, ItemFeedback>; saved: string
   onChange: (itemId: number, p: Partial<ItemFeedback>) => void; onGo: (index: number) => void; onClose: () => void; onEnd: () => void
 }) {
@@ -148,6 +153,7 @@ function Runner({ perSet, items, index, feedback, saved, onChange, onGo, onClose
         {it.coachComment && <div className="notice"><div><b>Ton coach</b><p className="pre">{it.coachComment}</p></div></div>}
         {(it.videoUrl || it.sheetUrl || it.sheet) && <div className="row">{it.videoUrl && <a className="btn" href={it.videoUrl} target="_blank" rel="noreferrer"><Video />Vidéo</a>}<FicheButton name={it.name} sheet={it.sheet} url={it.sheetUrl} /></div>}
         {(it.instructions || it.description) && <details className="card"><summary>Comment faire</summary><div className="stack">{it.description && <p className="pre">{it.description}</p>}{it.instructions && <div><h3>Consignes</h3><p className="pre">{it.instructions}</p></div>}</div></details>}
+        {progress}
         <div ref={retour} className="retour">{log && <SetList log={log} unit={plan!.unit} onChange={setLog} />}</div>
         {fb.done && <section className="card"><div className="row between"><h2>Mon retour</h2><span className="small muted" role="status">{saved}</span></div>
           <Scale label="Effort ressenti (RPE)" low="Aucun effort" high="Maximum" value={fb.rpe} onChange={rpe => onChange(it.id, { rpe })} />

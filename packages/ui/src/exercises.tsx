@@ -77,6 +77,36 @@ export function ExerciseList({ workouts, from, to }: { workouts: Workout[]; from
   </>
 }
 
+/** Charge réalisée, en deux courbes dès que la gauche et la droite ont été notées. */
+const loadSeries = (points: ExercisePoint[]) => points.some(p => p.sides)
+  ? [{ key: 'g', label: 'Gauche', color: 'var(--series-1)', values: points.map(p => (p.sides ? p.sides.left : p.load)) }, { key: 'd', label: 'Droite', color: 'var(--series-2)', values: points.map(p => (p.sides ? p.sides.right : p.load)) }]
+  : [{ key: 'd', label: 'Réalisé', color: 'var(--series-1)', values: points.map(p => p.load) }]
+
+/** Gardé d'un exercice à l'autre : qui veut voir sa courbe n'a pas à la rouvrir à chaque fois. */
+let curveOpen = false
+
+/** Pendant la séance : ce que l'athlète a fait les fois précédentes sur le même exercice. */
+export function ExerciseProgress({ workouts, name, date, workoutId, from, to }: { workouts: Workout[]; name: string; date: string; workoutId: number; from: string; to: string }) {
+  const [all, setAll] = useState(false)
+  const t = useMemo(() => exerciseTracking(workouts.filter(w => w.id !== workoutId && w.date <= date), date).find(x => x.key === normalizeName(name)), [workouts, name, date, workoutId])
+  const last = t?.last
+  if (!t || !last) return <section className="card progress"><h2>Ma progression</h2><p className="muted">Pas encore fait ces 4 derniers mois. Ta courbe commencera avec cette séance.</p></section>
+  const made = t.points.filter(p => p.done)
+  const loaded = made.filter(p => p.load != null)
+  const measured = made.filter(p => p.volume?.unit === t.unit)
+  const best = loaded.length ? loaded.reduce((a, b) => (b.load! > a.load! ? b : a)) : null
+  const labels = (points: ExercisePoint[]) => points.map(p => day(p.date))
+  const chart = loaded.length > 1 ? <Lines title="Charge" note="En kg, la plus lourde de chaque séance" height={160} format={kg} labels={labels(loaded)} series={loadSeries(loaded)} />
+    : !loaded.length && t.unit && measured.length > 1 ? <Columns title="Volume" note={UNIT[t.unit].note} height={160} format={UNIT[t.unit].text} labels={labels(measured)} series={[{ key: 'd', label: 'Réalisé', color: 'var(--series-1)', values: measured.map(p => p.volume!.value) }]} /> : null
+  return <section className="card progress"><div className="row between"><h2>Ma progression</h2><span className="small muted num">{t.done} fois</span></div>
+    <div className="facts"><div><dt>Dernière fois, {formatDate(last.date)}</dt><dd>{[loadText(last), volumeText(last.volume), last.rpe != null && `RPE ${number(last.rpe)}`].filter(Boolean).join(', ') || 'Fait, sans détail'}</dd></div>
+      {best && <div><dt>Record sur 4 mois, {formatDate(best.date)}</dt><dd>{kg(best.load!)}</dd></div>}</div>
+    {last.notes && <p className="small pre">{last.notes}</p>}
+    {chart && <details open={curveOpen} onToggle={e => { if (e.target === e.currentTarget) curveOpen = e.currentTarget.open }}><summary>Voir ma courbe</summary>{chart}</details>}
+    <button type="button" className="btn" onClick={() => setAll(true)}>Tout l’historique</button>
+    {all && <Detail t={t} from={from} to={to} onClose={() => setAll(false)} />}</section>
+}
+
 function Detail({ t, from, to, onClose }: { t: ExerciseTracking; from: string; to: string; onClose: () => void }) {
   const made = t.points.filter(p => p.done)
   const labels = made.map(p => day(p.date))
@@ -98,7 +128,7 @@ function Detail({ t, from, to, onClose }: { t: ExerciseTracking; from: string; t
       series={[{ ...planned, values: perWeek(t.points) }, { ...used, values: perWeek(made) }]} />
     {made.length > 0 && <>
       {hasLoad && <Lines title="Intensité : charge" note="En kg, à chaque fois. Négatif = délestage" labels={labels} format={kg}
-        series={[...(made.some(p => p.plannedLoad != null) ? [{ ...planned, values: made.map(p => p.plannedLoad) }] : []), { ...used, values: made.map(p => p.load) }]} />}
+        series={[...(made.some(p => p.plannedLoad != null) ? [{ ...planned, values: made.map(p => p.plannedLoad) }] : []), ...loadSeries(made)]} />}
       <Lines title="Intensité : effort ressenti" note="RPE de l’exercice, de 0 à 10" max={10} labels={labels}
         series={[{ key: 'r', label: 'RPE', color: 'var(--series-1)', values: made.map(p => p.rpe) }]} />
       {t.unit && <Columns title="Volume" note={`${UNIT[t.unit].note}, à chaque fois`} labels={labels} format={UNIT[t.unit].text}

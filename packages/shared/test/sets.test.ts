@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { addSet, doneVolume, editSet, emptyItemFeedback, kilos, plannedSets, setPlan, splitSides, summarizeSets, tickSets, type SetEntry, type WorkoutItem } from '../src/index.ts'
+import { addSet, doneVolume, editSet, emptyItemFeedback, exerciseTracking, kilos, plannedSets, setPlan, splitSides, summarizeSets, tickSets, type SetEntry, type Workout, type WorkoutItem } from '../src/index.ts'
 
 const line = (x: Partial<WorkoutItem>) => ({ id: 1, category: 'BRAS', name: 'X', sets: '3', reps: '8', load: '+7,5 kg', modalities: '', timer: null, feedback: null, ...x }) as WorkoutItem
 const loads = (l: SetEntry[]) => l.map(s => s.load)
@@ -57,4 +57,11 @@ test('volume réalisé depuis les séries cochées', () => {
   const hangs = { category: 'DOIGT', sets: '', reps: '', timer: { work: 7, rest: 3, reps: 6, sets: 4, restSets: 180 } }
   expect(v(hangs)).toEqual({ value: 168, unit: 'seconds' })
   expect(v({}, l => l)).toBeNull()
+})
+
+test('charge de chaque côté dans le suivi', () => {
+  const s = (load: number, right: number | null, done = true): SetEntry => ({ done, reps: 8, load, right: right == null ? null : { reps: 8, load: right } })
+  const on = (date: string, setLog: SetEntry[]) => ({ id: Number(date.slice(8)), date, items: [line({ feedback: { ...emptyItemFeedback(), done: true, setLog, ...summarizeSets(setLog) } })] }) as unknown as Workout
+  const [t] = exerciseTracking([on('2027-01-04', [s(40, null)]), on('2027-01-06', [s(42, 45), s(44, 43), s(60, 60, false)])], '2027-01-10')
+  expect(t!.points.map(p => [p.load, p.sides])).toEqual([[40, null], [45, { left: 44, right: 45 }]])
 })
